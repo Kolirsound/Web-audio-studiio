@@ -1,0 +1,327 @@
+// Copyright (c) 2026 KOLAB. All rights reserved.
+import { useEffect, useRef, useState } from 'react'
+import { useCabinet, api } from '../../stores/cabinetStore'
+import { useDj } from '../../stores/djStore'
+import { formatTime } from '../../dj/mixMath'
+import { formatTracklist, isValidSlug, parseTracklist, slugify, SOCIALS, type Social } from '../../cabinet/validate'
+import type { CloudSet } from '../../cabinet/api'
+import { useT } from '../useT'
+
+function ErrorLine() {
+  const t = useT()
+  const error = useCabinet((s) => s.error)
+  if (!error) return null
+  return <p className="text-xs text-pink" data-testid="cab-error">{t.errorPrefix}: {error}</p>
+}
+
+function AuthForm() {
+  const t = useT()
+  const c = useCabinet()
+  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
+  const [note, setNote] = useState('')
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setNote('')
+    try {
+      if (mode === 'in') await c.signIn(email, password)
+      else if (!(await c.signUp(email, password, name))) setNote(t.signUpSent)
+    } catch {
+      // shown by ErrorLine
+    }
+  }
+
+  return (
+    <form className="card mx-auto flex w-full max-w-sm flex-col gap-3 p-5" onSubmit={submit} data-testid="auth-form">
+      <h2 className="text-lg font-black">{mode === 'in' ? t.signIn : t.signUp}</h2>
+      {mode === 'up' && <input className="field" placeholder={t.displayName} value={name} onChange={(e) => setName(e.target.value)} required />}
+      <input className="field" type="email" autoComplete="email" placeholder={t.email} value={email} onChange={(e) => setEmail(e.target.value)} required data-testid="auth-email" />
+      <input className="field" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder={`${t.password} · ${t.passwordHint}`} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required data-testid="auth-password" />
+      <button className="btn btn-on h-10 text-sm" disabled={c.busy} data-testid="auth-submit">
+        {mode === 'in' ? t.signIn : t.signUp}
+      </button>
+      <button
+        type="button"
+        className="btn h-9"
+        disabled={c.busy || !email}
+        onClick={async () => {
+          try {
+            await c.magicLink(email)
+            setNote(t.magicSent)
+          } catch {
+            // shown by ErrorLine
+          }
+        }}
+      >
+        {t.magicLink}
+      </button>
+      <button type="button" className="text-xs text-cyan underline" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
+        {mode === 'in' ? `${t.noAccount} ${t.signUp}` : t.haveAccount}
+      </button>
+      {note && <p className="text-xs text-[#22E39A]">{note}</p>}
+      <ErrorLine />
+    </form>
+  )
+}
+
+function ProfileCard() {
+  const t = useT()
+  const c = useCabinet()
+  const p = c.profile!
+  const [name, setName] = useState(p.display_name)
+  const [slug, setSlug] = useState(p.slug ?? '')
+  const [bio, setBio] = useState(p.bio)
+  const [socials, setSocials] = useState<Partial<Record<Social, string>>>(p.socials ?? {})
+  const [saved, setSaved] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const slugOk = !slug || isValidSlug(slug)
+  const roleName = p.role === 'admin' ? t.roleAdmin : p.role === 'resident' ? t.roleResident : t.roleListener
+  const avatar = api?.coverUrl(p.avatar_path, c.avatarBust)
+
+  return (
+    <section className="card flex min-w-0 flex-col gap-3 p-4" data-testid="profile">
+      <div className="flex items-center gap-3">
+        <button className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-line bg-panel2" onClick={() => fileRef.current?.click()} aria-label={t.changePhoto}>
+          {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <span className="text-2xl font-black text-cyan">{(name || '?').slice(0, 1).toUpperCase()}</span>}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0]
+            e.currentTarget.value = ''
+            if (f) void c.uploadAvatar(f).catch(() => {})
+          }}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-lg font-black">{name || c.session?.user.email}</div>
+          <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${p.role === 'listener' ? 'bg-[#1b2033] text-muted' : 'bg-cyan text-ink'}`} data-testid="role">
+            {roleName}
+          </span>
+        </div>
+        <button className="btn" onClick={() => void c.signOut()}>
+          {t.signOut}
+        </button>
+      </div>
+
+      <label className="label" htmlFor="pf-name">{t.displayName}</label>
+      <input
+        id="pf-name"
+        className="field"
+        value={name}
+        maxLength={80}
+        onChange={(e) => {
+          const v = e.target.value
+          if (!slug || slug === slugify(name)) setSlug(slugify(v))
+          setName(v)
+        }}
+      />
+      <label className="label" htmlFor="pf-slug">{t.pageAddress}</label>
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="shrink-0 text-xs text-muted">kolab/</span>
+        <input id="pf-slug" className={`field ${slugOk ? '' : 'border-pink'}`} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
+      </div>
+      {!slugOk && <p className="text-xs text-pink">{t.slugInvalid}</p>}
+      <label className="label" htmlFor="pf-bio">{t.bio}</label>
+      <textarea id="pf-bio" className="field min-h-20" value={bio} maxLength={2000} onChange={(e) => setBio(e.target.value)} />
+      <div className="label">{t.socials}</div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
+        {SOCIALS.map((k) => (
+          <input key={k} className="field" placeholder={k} value={socials[k] ?? ''} onChange={(e) => setSocials({ ...socials, [k]: e.target.value })} />
+        ))}
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          className="btn btn-on h-9 px-6"
+          disabled={c.busy || !slugOk}
+          data-testid="profile-save"
+          onClick={async () => {
+            setSaved(false)
+            const ok = await c.saveProfile({ display_name: name, slug: slug || null, bio, socials })
+            if (ok) {
+              setSaved(true)
+              setSocials(useCabinet.getState().profile?.socials ?? {})
+            }
+          }}
+        >
+          {t.save}
+        </button>
+        {saved && <span className="text-xs text-[#22E39A]">{t.saved}</span>}
+        {c.error === 'slug-taken' && <span className="text-xs text-pink">{t.slugTaken}</span>}
+      </div>
+    </section>
+  )
+}
+
+function TracksCard({ canUpload }: { canUpload: boolean }) {
+  const t = useT()
+  const c = useCabinet()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const pending = c.uploads.filter((u) => !u.done).length
+  return (
+    <section className="card flex min-w-0 flex-col gap-2 p-4" data-testid="tracks">
+      <header className="flex items-center gap-2">
+        <h3 className="flex-1 font-black">{t.myTracks} ({c.tracks.length})</h3>
+        <button className="btn" disabled={!canUpload} onClick={() => fileRef.current?.click()} data-testid="upload-tracks">
+          {pending ? `${t.uploading} ${pending}` : `+ ${t.uploadTracks}`}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="audio/*"
+          multiple
+          hidden
+          data-testid="upload-tracks-input"
+          onChange={(e) => {
+            const files = Array.from(e.currentTarget.files ?? [])
+            e.currentTarget.value = ''
+            void c.uploadTracks(files)
+          }}
+        />
+      </header>
+      {c.uploads.filter((u) => u.error).map((u) => (
+        <p key={u.name} className="text-xs text-pink">{u.name}: {u.error}</p>
+      ))}
+      {c.tracks.length === 0 && <p className="text-xs text-muted">{t.noTracks}</p>}
+      <ul className="flex flex-col gap-1">
+        {c.tracks.map((tr) => (
+          <li key={tr.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-panel2 px-3 py-2">
+            <div className="min-w-0 flex-1 basis-full sm:basis-0">
+              <div className="truncate text-sm font-bold">{tr.title}</div>
+              <div className="truncate text-xs text-muted">{tr.artist || '—'}</div>
+            </div>
+            <span className="ml-auto text-xs tabular-nums text-muted sm:ml-0">{tr.bpm ? Number(tr.bpm).toFixed(1) : '—'}</span>
+            <span className="text-xs tabular-nums text-muted">{tr.duration_sec ? formatTime(Number(tr.duration_sec)) : ''}</span>
+            <button className={`btn ${tr.is_public ? 'btn-on' : ''}`} onClick={() => void c.setTrackPublic(tr.id, !tr.is_public).catch(() => {})}>
+              {tr.is_public ? t.public : t.private}
+            </button>
+            <button className="btn" onClick={() => void c.loadToDeck('A', tr.audio_path, tr.title).catch(() => {})}>A</button>
+            <button className="btn" onClick={() => void c.loadToDeck('B', tr.audio_path, tr.title).catch(() => {})}>B</button>
+            <button className="btn" onClick={() => window.confirm(t.confirmDelete) && void c.deleteTrack(tr).catch(() => {})} aria-label={t.delete}>✕</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function SetItem({ s }: { s: CloudSet }) {
+  const t = useT()
+  const c = useCabinet()
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState(formatTracklist(s.tracklist ?? []))
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-lg bg-panel2 px-3 py-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <button className="min-w-0 flex-1 text-left" onClick={() => setOpen(!open)}>
+          <div className="truncate text-sm font-bold">{s.title}</div>
+          <div className="text-xs text-muted">{(s.tracklist ?? []).length} {t.tracksCount}{s.recorded_at ? ` · ${new Date(s.recorded_at).toLocaleDateString()}` : ''}</div>
+        </button>
+        <button className={`btn ${s.is_public ? 'btn-on' : ''}`} onClick={() => void c.updateSet(s.id, { is_public: !s.is_public }).catch(() => {})}>
+          {s.is_public ? t.public : t.private}
+        </button>
+        {s.audio_path && <button className="btn" onClick={() => void c.loadToDeck('A', s.audio_path!, s.title).catch(() => {})}>A</button>}
+        <button className="btn" onClick={() => window.confirm(t.confirmDelete) && void c.deleteSet(s).catch(() => {})} aria-label={t.delete}>✕</button>
+      </div>
+      {open && (
+        <div className="flex flex-col gap-2">
+          <textarea className="field min-h-28 font-mono text-xs" value={text} placeholder={t.tracklistHint} onChange={(e) => setText(e.target.value)} />
+          <button className="btn self-start" onClick={() => void c.updateSet(s.id, { tracklist: parseTracklist(text) }).catch(() => {})}>{t.save}</button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function SetsCard({ canUpload }: { canUpload: boolean }) {
+  const t = useT()
+  const c = useCabinet()
+  const last = useDj((s) => s.lastRecording)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [tracklist, setTracklist] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const upload = async (blob: Blob, name: string) => {
+    const ok = await c.uploadSet(blob, name, { title: title || name.replace(/\.[^.]+$/, ''), description, tracklist: parseTracklist(tracklist) })
+    if (ok) {
+      setTitle('')
+      setDescription('')
+      setTracklist('')
+    }
+  }
+
+  return (
+    <section className="card flex min-w-0 flex-col gap-2 p-4" data-testid="sets">
+      <h3 className="font-black">{t.mySets} ({c.sets.length})</h3>
+      {canUpload && (
+        <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+          <input className="field" placeholder={t.setTitle} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="field" placeholder={t.description} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea className="field min-h-20 font-mono text-xs" placeholder={`${t.tracklist}: ${t.tracklistHint}`} value={tracklist} onChange={(e) => setTracklist(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn" disabled={c.busy} onClick={() => fileRef.current?.click()}>+ {t.uploadSet}</button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="audio/*"
+              hidden
+              onChange={(e) => {
+                const f = e.currentTarget.files?.[0]
+                e.currentTarget.value = ''
+                if (f) void upload(f, f.name)
+              }}
+            />
+            <button
+              className="btn btn-pink"
+              disabled={c.busy || !last}
+              onClick={async () => {
+                if (!last) return
+                const blob = await (await fetch(last.url)).blob()
+                await upload(blob, last.name)
+              }}
+            >
+              ● {t.saveRecording}
+            </button>
+            {c.busy && <span className="self-center text-xs text-muted">{t.uploading}</span>}
+          </div>
+        </div>
+      )}
+      {c.sets.length === 0 && <p className="text-xs text-muted">{t.noSets}</p>}
+      <ul className="flex flex-col gap-1">
+        {c.sets.map((s) => (
+          <SetItem key={s.id} s={s} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export function CabinetView() {
+  const t = useT()
+  const c = useCabinet()
+  useEffect(() => useCabinet.getState().init(), [])
+  if (!api) return <p className="card p-6 text-sm text-muted">{t.noBackend}</p>
+  if (!c.ready) return <p className="p-6 text-sm text-muted">{t.loadingCloud}</p>
+  if (!c.session) return <AuthForm />
+  if (!c.profile) return <p className="p-6 text-sm text-muted">{t.loadingCloud}</p>
+  const canUpload = c.profile.role !== 'listener'
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="flex min-w-0 flex-col gap-3">
+        <ProfileCard key={c.profile.id} />
+        {!canUpload && <p className="card p-4 text-sm text-muted" data-testid="listener-note">{t.listenerNote}</p>}
+        <ErrorLine />
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">
+        <TracksCard canUpload={canUpload} />
+        <SetsCard canUpload={canUpload} />
+      </div>
+    </div>
+  )
+}

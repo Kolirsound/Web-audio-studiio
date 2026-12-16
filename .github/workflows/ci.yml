@@ -1,0 +1,32 @@
+# Copyright (c) 2026 KOLAB. All rights reserved.
+name: CI
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
+      - run: npx vite build
+      - name: No React in audio/dj/library
+        run: "! grep -rln \"from 'react'\" src/audio src/dj src/library"
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/e2e/run.mjs e2e-out
+        timeout-minutes: 5
+      - run: node scripts/e2e/cabinet.mjs e2e-out
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: e2e-out/*.png

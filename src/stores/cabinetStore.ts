@@ -1,0 +1,201 @@
+// Copyright (c) 2026 KOLAB. All rights reserved.
+import { create } from 'zustand'
+import type { Session } from '@supabase/supabase-js'
+import { supabase } from '../backend/supabase'
+import { CabinetApi, type CloudSet, type CloudTrack, type Profile } from '../cabinet/api'
+import { isAudioFile, MAX_AUDIO_BYTES, titleFromFileName, type TracklistItem } from '../cabinet/validate'
+import { analyzeFile, useDj, type DeckId } from './djStore'
+
+export const api = supabase ? new CabinetApi(supabase) : null
+
+interface Upload {
+  name: string
+  done: boolean
+  error?: string
+}
+
+interface CabinetState {
+  ready: boolean
+  session: Session | null
+  profile: Profile | null
+  tracks: CloudTrack[]
+  sets: CloudSet[]
+  uploads: Upload[]
+  busy: boolean
+  error: string | null
+  avatarBust: string
+  init(): void
+  refresh(): Promise<void>
+  signIn(email: string, password: string): Promise<void>
+  signUp(email: string, password: string, name: string): Promise<boolean>
+  magicLink(email: string): Promise<void>
+  signOut(): Promise<void>
+  saveProfile(p: Pick<Profile, 'display_name' | 'slug' | 'bio' | 'socials'>): Promise<boolean>
+  uploadAvatar(file: File): Promise<void>
+  uploadTracks(files: FileList | File[]): Promise<void>
+  setTrackPublic(id: string, isPublic: boolean): Promise<void>
+  deleteTrack(t: CloudTrack): Promise<void>
+  uploadSet(file: Blob, fileName: string, meta: { title: string; description: string; tracklist: TracklistItem[] }): Promise<boolean>
+  updateSet(id: string, patch: Partial<Pick<CloudSet, 'title' | 'description' | 'tracklist' | 'is_public'>>): Promise<void>
+  deleteSet(s: CloudSet): Promise<void>
+  loadToDeck(deck: DeckId, path: string, title: string): Promise<void>
+}
+
+let inited = false
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const redirect = () => window.location.origin + window.location.pathname
+
+export const useCabinet = create<CabinetState>((set, get) => {
+  const run = async (fn: () => Promise<void>) => {
+    set({ busy: true, error: null })
+    try {
+      await fn()
+    } catch (e) {
+      set({ error: msg(e) })
+      throw e
+    } finally {
+      set({ busy: false })
+    }
+  }
+  const uid = () => get().session?.user.id ?? ''
+
+  return {
+    ready: !supabase,
+    session: null,
+    profile: null,
+    tracks: [],
+    sets: [],
+    uploads: [],
+    busy: false,
+    error: null,
+    avatarBust: '',
+
+    init() {
+      if (!supabase || inited) return
+      inited = true
+      supabase.auth.onAuthStateChange((_event, session) => {
+        const prev = get().session?.user.id
+        set({ session, ready: true })
+        if (!session) set({ profile: null, tracks: [], sets: [] })
+        else if (session.user.id !== prev) void get().refresh().catch(() => {})
+      })
+    },
+
+    async refresh() {
+      if (!api || !uid()) return
+      const id = uid()
+      const [profile, tracks, sets] = await Promise.all([api.profile(id), api.tracks(id), api.sets(id)])
+      set({ profile, tracks, sets })
+    },
+
+    signIn: (email, password) =>
+      run(async () => {
+        const { error } = await supabase!.auth.signInWithPassword({ email, password })
+        if (error) throw error
+      }),
+
+    async signUp(email, password, name) {
+      let confirmed = false
+      await run(async () => {
+        const { data, error } = await supabase!.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: redirect() } })
+        if (error) throw error
+        confirmed = !!data.session
+      })
+      return confirmed
+    },
+
+    magicLink: (email) =>
+      run(async () => {
+        const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect() } })
+        if (error) throw error
+      }),
+
+    signOut: () =>
+      run(async () => {
+        await supabase!.auth.signOut()
+      }),
+
+    async saveProfile(p) {
+      try {
+        await run(async () => set({ profile: await api!.saveProfile(uid(), p) }))
+        return true
+      } catch {
+        return false
+      }
+    },
+
+    uploadAvatar: (file) =>
+      run(async () => set({ profile: await api!.uploadAvatar(uid(), file), avatarBust: String(Date.now()) })),
+
+    async uploadTracks(files) {
+      const list = Array.from(files).filter((f) => isAudioFile(f.name, f.type))
+      set((s) => ({ uploads: [...s.uploads.filter((u) => !u.done), ...list.map((f) => ({ name: f.name, done: false }))] }))
+      const mark = (name: string, patch: Partial<Upload>) => set((s) => ({ uploads: s.uploads.map((u) => (u.name === name && !u.done ? { ...u, ...patch } : u)) }))
+      for (const f of list) {
+        try {
+          if (f.size > MAX_AUDIO_BYTES) throw new Error('> 300 MB')
+          let bpm: number | null = null
+          let duration: number | null = null
+          try {
+            const a = await analyzeFile(f)
+            bpm = a.bpm
+            duration = Math.round(a.duration * 100) / 100
+          } catch {
+            // undecodable in this browser: upload anyway without BPM
+          }
+          const t = await api!.uploadTrack(uid(), f, { ...titleFromFileName(f.name), bpm, duration })
+          set((s) => ({ tracks: [t, ...s.tracks] }))
+          mark(f.name, { done: true })
+        } catch (e) {
+          mark(f.name, { done: true, error: msg(e) })
+        }
+      }
+    },
+
+    setTrackPublic: (id, isPublic) =>
+      run(async () => {
+        await api!.setTrackPublic(id, isPublic)
+        set((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, is_public: isPublic } : t)) }))
+      }),
+
+    deleteTrack: (t) =>
+      run(async () => {
+        await api!.deleteTrack(t)
+        set((s) => ({ tracks: s.tracks.filter((x) => x.id !== t.id) }))
+      }),
+
+    async uploadSet(file, fileName, meta) {
+      try {
+        await run(async () => {
+          const s = await api!.uploadSet(uid(), file, fileName, { ...meta, recordedAt: new Date().toISOString() })
+          set((st) => ({ sets: [s, ...st.sets] }))
+        })
+        return true
+      } catch {
+        return false
+      }
+    },
+
+    updateSet: (id, patch) =>
+      run(async () => {
+        await api!.updateSet(id, patch)
+        set((s) => ({ sets: s.sets.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
+      }),
+
+    deleteSet: (x) =>
+      run(async () => {
+        await api!.deleteSet(x)
+        set((s) => ({ sets: s.sets.filter((y) => y.id !== x.id) }))
+      }),
+
+    loadToDeck: (deck, path, title) =>
+      run(async () => {
+        const url = await api!.audioUrl(path)
+        const res = await fetch(url)
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const blob = await res.blob()
+        const ext = path.split('.').pop() ?? 'mp3'
+        await useDj.getState().loadFile(deck, new File([blob], `${title}.${ext}`, { type: blob.type }))
+      }),
+  }
+})
