@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
@@ -43,6 +44,7 @@ const db = {
   profile: { id: UID, slug: null, display_name: 'resident', role: 'resident', bio: '', avatar_path: null, socials: {} },
   tracks: [],
   sets: [],
+  agent_keys: [],
 }
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) })
 
@@ -68,9 +70,10 @@ async function mockSupabase(page) {
       if (m === 'PATCH') Object.assign(db.profile, req.postDataJSON())
       return json(route, single ? db.profile : [db.profile])
     }
-    if (table === 'tracks' || table === 'sets') {
+    if (table === 'tracks' || table === 'sets' || table === 'agent_keys') {
       if (m === 'POST') {
-        const row = { id: crypto.randomUUID(), is_public: false, created_at: new Date().toISOString(), tracklist: [], ...req.postDataJSON() }
+        const extra = table === 'agent_keys' ? { last_used_at: null, revoked_at: null } : { is_public: false, tracklist: [] }
+        const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...extra, ...req.postDataJSON() }
         db[table].unshift(row)
         return json(route, single ? row : [row], 201)
       }
@@ -140,6 +143,24 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-testid=tracks]')?.textContent.includes('Test Tone'), null, { timeout: 15000 })
   check(db.tracks[0]?.artist === 'Kolir' && db.tracks[0]?.title === 'Test Tone' && db.tracks[0]?.duration_sec > 0.9, 'track uploaded with artist, title and length')
   check(db.tracks[0].audio_path.startsWith(`${UID}/tracks/`), 'file stored in the owner folder')
+
+  step('agent keys')
+  page.on('dialog', (d) => d.accept())
+  await page.getByTestId('key-name').fill('My Claude')
+  await page.getByTestId('scope-radio:write').check()
+  await page.getByTestId('create-key').click()
+  await page.getByTestId('new-key').waitFor()
+  const plain = (await page.getByTestId('new-key-value').textContent()).trim()
+  const row = db.agent_keys[0]
+  check(/^kolab_[A-Za-z0-9]{32}$/.test(plain), 'agent key shown once in the kolab_ format')
+  check(row?.key_hash === createHash('sha256').update(plain).digest('hex') && !JSON.stringify(row).includes(plain), 'only the SHA-256 hash of the key is stored')
+  check(JSON.stringify(row.scopes) === JSON.stringify(['read', 'radio:write']) && row.name === 'My Claude', 'key saved with its name and chosen scopes')
+  check((await page.getByTestId('mcp-url').textContent()).endsWith('/functions/v1/agents-api/mcp'), 'MCP address shown for connecting Claude')
+  await page.screenshot({ path: join(OUT, 'agents-key-1500.png'), fullPage: true })
+  await page.getByTestId('key-done').click()
+  await page.getByTestId('revoke-key').click()
+  await page.waitForFunction(() => /отозван|revoked/.test(document.querySelector('[data-testid=key-list]')?.textContent ?? ''))
+  check(!!db.agent_keys[0].revoked_at, 'key can be revoked')
 
   await page.screenshot({ path: join(OUT, 'cabinet-1500.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })

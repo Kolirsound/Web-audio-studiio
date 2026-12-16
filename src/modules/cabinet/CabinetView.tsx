@@ -5,6 +5,7 @@ import { useDj } from '../../stores/djStore'
 import { formatTime } from '../../dj/mixMath'
 import { formatTracklist, isValidSlug, parseTracklist, slugify, SOCIALS, type Social } from '../../cabinet/validate'
 import type { CloudSet } from '../../cabinet/api'
+import { AGENT_SCOPES, agentsApiUrl, connectSnippets, normalizeScopes, WRITE_SCOPES, type AgentScope } from '../../cabinet/agentKeys'
 import { useT } from '../useT'
 
 const ERROR_KEYS = {
@@ -376,6 +377,116 @@ function SetsCard({ canUpload }: { canUpload: boolean }) {
   )
 }
 
+const SCOPE_LABEL = { read: 'scopeRead', 'tracks:write': 'scopeTracksWrite', 'sets:write': 'scopeSetsWrite', 'radio:write': 'scopeRadioWrite' } as const
+const API_URL = agentsApiUrl((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '')
+
+function CopyRow({ label, value, testid }: { label: string; value: string; testid?: string }) {
+  const t = useT()
+  const [ok, setOk] = useState(false)
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="text-[11px] text-muted">{label}</div>
+      <div className="flex min-w-0 gap-2">
+        <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-lg bg-ink px-2 py-1.5 font-mono text-xs" data-testid={testid}>{value}</code>
+        <button
+          className="btn shrink-0"
+          onClick={() => {
+            void navigator.clipboard?.writeText(value).then(() => {
+              setOk(true)
+              setTimeout(() => setOk(false), 1500)
+            })
+          }}
+        >
+          {ok ? t.copied : t.copy}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function AgentsCard({ canWrite }: { canWrite: boolean }) {
+  const t = useT()
+  const c = useCabinet()
+  const [name, setName] = useState('')
+  const [scopes, setScopes] = useState<AgentScope[]>(['read'])
+  const snippets = c.newAgentKey ? connectSnippets(API_URL, c.newAgentKey) : null
+  const toggle = (s: AgentScope, on: boolean) => setScopes((prev) => (on ? [...prev, s] : prev.filter((x) => x !== s)))
+
+  return (
+    <section className="card flex min-w-0 flex-col gap-3 p-4" data-testid="agents">
+      <h3 className="font-black">{t.agentsTitle}</h3>
+      <p className="text-xs text-muted">{t.agentsIntro}</p>
+      {snippets ? (
+        <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-cyan p-3" data-testid="new-key">
+          <p className="text-sm font-bold">{t.newKeyTitle}</p>
+          <CopyRow label="Bearer" value={c.newAgentKey!} testid="new-key-value" />
+          <CopyRow label={t.connectMcp} value={snippets.mcpUrl} testid="mcp-url" />
+          <CopyRow label={t.connectClaudeCode} value={snippets.claudeCode} />
+          <CopyRow label={t.connectRest} value={snippets.curl} />
+          <button className="btn btn-on self-start" onClick={() => c.dismissAgentKey()} data-testid="key-done">{t.done}</button>
+        </div>
+      ) : (
+        <form
+          className="flex min-w-0 flex-col gap-2 rounded-xl border border-line p-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void c
+              .createAgentKey(name, normalizeScopes(scopes, canWrite))
+              .then(() => {
+                setName('')
+                setScopes(['read'])
+              })
+              .catch(() => {})
+          }}
+        >
+          <input className="field" placeholder={t.keyName} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} data-testid="key-name" />
+          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+            {AGENT_SCOPES.map((s) => {
+              const locked = s === 'read' || (!canWrite && WRITE_SCOPES.includes(s))
+              return (
+                <label key={s} className={`flex items-center gap-2 text-xs ${locked && s !== 'read' ? 'opacity-50' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={s === 'read' || scopes.includes(s)}
+                    disabled={locked}
+                    onChange={(e) => {
+                      const on = e.currentTarget.checked
+                      toggle(s, on)
+                    }}
+                    data-testid={`scope-${s}`}
+                  />
+                  {t[SCOPE_LABEL[s]]}
+                </label>
+              )
+            })}
+          </div>
+          {!canWrite && <p className="text-[11px] text-muted">{t.writeNeedsResident}</p>}
+          <button className="btn btn-on self-start" disabled={c.busy} data-testid="create-key">+ {t.createKey}</button>
+        </form>
+      )}
+      {c.agentKeys.length === 0 && <p className="text-xs text-muted">{t.noKeys}</p>}
+      <ul className="flex flex-col gap-1" data-testid="key-list">
+        {c.agentKeys.map((k) => (
+          <li key={k.id} className={`flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-panel2 px-3 py-2 ${k.revoked_at ? 'opacity-50' : ''}`}>
+            <div className="min-w-0 flex-1 basis-full sm:basis-0">
+              <div className="truncate text-sm font-bold">{k.name}</div>
+              <div className="truncate text-[11px] text-muted">
+                {k.scopes.join(' · ')} · {k.revoked_at ? t.revoked : k.last_used_at ? `${t.lastUsed} ${new Date(k.last_used_at).toLocaleString()}` : t.neverUsed}
+              </div>
+            </div>
+            {!k.revoked_at && (
+              <button className="btn ml-auto sm:ml-0" onClick={() => window.confirm(t.confirmRevoke) && void c.revokeAgentKey(k.id).catch(() => {})} data-testid="revoke-key">
+                {t.revoke}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="break-words font-mono text-[10px] text-muted">{t.apiDocs}</p>
+    </section>
+  )
+}
+
 export function CabinetView() {
   const t = useT()
   const c = useCabinet()
@@ -391,6 +502,7 @@ export function CabinetView() {
         {c.recovery && <PasswordForm highlight />}
         <ProfileCard key={c.profile.id} />
         {!canUpload && <p className="card p-4 text-sm text-muted" data-testid="listener-note">{t.listenerNote}</p>}
+        <AgentsCard canWrite={canUpload} />
         <ErrorLine />
       </div>
       <div className="flex min-w-0 flex-col gap-3">
