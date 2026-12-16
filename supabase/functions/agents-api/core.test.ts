@@ -100,6 +100,12 @@ describe('auth', () => {
     expect((await call('GET', '/me', { key: 'kolab_' + 'Z'.repeat(32) })).status).toBe(401)
     expect((await call('GET', '/me', { key: REVOKED_KEY })).status).toBe(401)
   })
+  it('accepts the key as X-API-Key or a bare Authorization header', async () => {
+    const viaX = await handle(new Request(BASE + '/me', { headers: { 'X-API-Key': KEY } }), store, NOW)
+    expect(viaX.status).toBe(200)
+    const bare = await handle(new Request(BASE + '/me', { headers: { Authorization: KEY } }), store, NOW)
+    expect(bare.status).toBe(200)
+  })
   it('returns the owner and marks the key used', async () => {
     const r = await call('GET', '/me', { key: KEY })
     expect(r.status).toBe(200)

@@ -9,7 +9,7 @@ AI agents (Claude, Cursor, your own scripts) work with KOLAB through one Supabas
 
 A resident creates a key in **Cabinet → AI agents**. The key (`kolab_` + 32 characters) is shown once;
 only its SHA-256 hash is stored in `agent_keys`. Revoke a key there at any time.
-Every request sends `Authorization: Bearer kolab_...`.
+Every request sends `Authorization: Bearer kolab_...` (also accepted: `X-API-Key: kolab_...`).
 
 | Scope | Allows |
 | --- | --- |
@@ -26,6 +26,12 @@ Endpoint: `POST /mcp`, Streamable HTTP with JSON responses (protocol 2025-03-26 
 Claude Code: `claude mcp add --transport http kolab <API>/mcp --header "Authorization: Bearer kolab_..."`.
 Tools: `whoami`, `list_tracks`, `update_track`, `list_sets`, `create_set`, `radio_schedule`, `create_show`.
 `tools/list` shows only the tools the key may use.
+
+## Claude (web, desktop, Android, iOS)
+
+Add it once from a browser at claude.ai → Settings → Connectors → **Add custom connector**:
+URL `<API>/mcp`, sign-in **API key**, key `kolab_...`, sent as `Authorization` (Bearer).
+The connector then appears in every Claude app on the same account, the Android app included.
 
 ## REST
 
