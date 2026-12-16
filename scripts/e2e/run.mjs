@@ -59,9 +59,10 @@ async function overflow(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 }
 
+let browser
 try {
   await waitServer()
-  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
+  browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
   const errors = []
   const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } })
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -121,5 +122,8 @@ try {
   console.error('E2E FAILED:', e.message)
   process.exitCode = 1
 } finally {
+  await browser?.close().catch(() => {})
   server.kill()
+  // A stuck child must never keep CI waiting.
+  setTimeout(() => process.exit(process.exitCode ?? 0), 500).unref()
 }

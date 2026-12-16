@@ -81,15 +81,18 @@ async function mockSupabase(page) {
 }
 
 const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' })
+let browser
 try {
   for (let i = 0; i < 60; i++) {
     try { if ((await fetch(URL)).ok) break } catch {}
     await new Promise((r) => setTimeout(r, 250))
   }
-  const browser = await chromium.launch()
+  browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => { if (m.type() === 'error') console.log('  [console]', m.text()) })
+  page.on('requestfailed', (r) => console.log('  [requestfailed]', r.url(), r.failure()?.errorText))
   await mockSupabase(page)
   step('goto'); await page.goto(URL)
   step('loaded')
@@ -131,7 +134,11 @@ try {
   console.log(`CABINET E2E OK: ${ok} checks. Screenshots in ${OUT}`)
 } catch (e) {
   console.error('CABINET E2E FAILED:', e.message)
+  if (browser) for (const ctx of browser.contexts()) for (const pg of ctx.pages()) await pg.screenshot({ path: join(OUT, 'cabinet-failure.png'), fullPage: true }).catch(() => {})
   process.exitCode = 1
 } finally {
+  await browser?.close().catch(() => {})
   server.kill()
+  // A stuck child must never keep CI waiting.
+  setTimeout(() => process.exit(process.exitCode ?? 0), 500).unref()
 }
