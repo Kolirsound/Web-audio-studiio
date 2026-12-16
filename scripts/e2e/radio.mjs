@@ -70,7 +70,7 @@ try {
     if (!up) await new Promise((r) => setTimeout(r, 250))
   }
   if (!up) fail('preview server did not start')
-  browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
+  browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))

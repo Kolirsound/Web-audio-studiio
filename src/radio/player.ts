@@ -48,14 +48,26 @@ export class RadioPlayer {
     return a
   }
 
-  private async tryPlay(a: HTMLAudioElement, url: string, token: number): Promise<boolean> {
-    a.src = url
-    try {
-      await a.play()
-      return token === this.token
-    } catch {
-      return false
-    }
+  /** Resolves true once audio actually flows; false on an error or after `timeoutMs` without sound. */
+  private tryPlay(a: HTMLAudioElement, url: string, token: number, timeoutMs = 9000): Promise<boolean> {
+    return new Promise((resolve) => {
+      let done = false
+      const finish = (ok: boolean) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        a.removeEventListener('playing', onPlaying)
+        a.removeEventListener('error', onError)
+        resolve(ok && token === this.token)
+      }
+      const onPlaying = () => finish(true)
+      const onError = () => finish(false)
+      const timer = setTimeout(() => finish(false), timeoutMs)
+      a.addEventListener('playing', onPlaying)
+      a.addEventListener('error', onError)
+      a.src = url
+      a.play().catch(() => finish(false))
+    })
   }
 
   /** Starts a stream. With a sink, tries the master chain first, then direct playback. */
@@ -72,13 +84,14 @@ export class RadioPlayer {
         this.source.connect(sink.masterIn)
       }
       a.volume = this.volume
+      if (sink.ctx.state !== 'running') await sink.ctx.resume().catch(() => {})
       if (await this.tryPlay(a, url, token)) return this.emit({ mode: 'master' })
       if (token !== this.token) return
       this.release(a)
     }
     const d = this.element('direct')
     d.volume = this.volume
-    if (await this.tryPlay(d, url, token)) return this.emit({ mode: 'direct' })
+    if (await this.tryPlay(d, url, token, 15000)) return this.emit({ mode: 'direct' })
     if (token !== this.token) return
     this.release(d)
     this.emit({ state: 'error', error: 'stream' })

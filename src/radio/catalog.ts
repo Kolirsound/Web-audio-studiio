@@ -27,6 +27,7 @@ interface RawStation {
   codec?: unknown
   bitrate?: unknown
   lastcheckok?: unknown
+  hls?: unknown
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -39,7 +40,8 @@ export function parseStations(raw: unknown): Station[] {
   for (const r of raw as RawStation[]) {
     const url = str(r.url_resolved) || str(r.url)
     const name = str(r.name).replace(/\s+/g, ' ')
-    if (!name || !/^https:\/\//i.test(url) || r.lastcheckok === 0) continue
+    // HLS and playlist links (.m3u8, .pls, .m3u) do not play in a plain <audio> element in most browsers.
+    if (!name || !/^https:\/\//i.test(url) || r.lastcheckok === 0 || r.hls === 1 || /\.(m3u8?|pls|asx|xspf)(\?|$)/i.test(url)) continue
     const key = url.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)

@@ -11,6 +11,8 @@ describe('catalog', () => {
       { stationuuid: 'c', name: 'Dup', url_resolved: 'HTTPS://s.example/deep' },
       { stationuuid: 'd', name: 'Broken', url_resolved: 'https://s.example/b', lastcheckok: 0 },
       { stationuuid: 'e', name: '', url_resolved: 'https://s.example/e' },
+      { stationuuid: 'f', name: 'HLS', url_resolved: 'https://s.example/live.m3u8', hls: 1 },
+      { stationuuid: 'g', name: 'Playlist', url_resolved: 'https://s.example/listen.pls' },
     ])
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({ id: 'a', name: 'Deep FM', tags: ['house', 'deep house'], country: 'UA', codec: 'MP3', bitrate: 128, favicon: '' })
