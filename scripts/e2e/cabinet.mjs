@@ -1,0 +1,137 @@
+// Copyright (c) 2026 KOLAB. All rights reserved.
+// Resident cabinet in real headless Chromium, with the Supabase API mocked (no network, no real accounts).
+// Usage: npm run build && node scripts/e2e/cabinet.mjs [outDir]
+import { spawn } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const require = createRequire(import.meta.url)
+const { chromium } = require('playwright')
+const OUT = process.argv[2] || join(tmpdir(), 'kolab-e2e')
+mkdirSync(OUT, { recursive: true })
+
+const PORT = 4174
+const URL = `http://localhost:${PORT}/`
+const UID = '11111111-1111-1111-1111-111111111111'
+let ok = 0
+const fail = (m) => { throw new Error(m) }
+const step = (m) => console.log('  …', m)
+const check = (cond, m) => { if (!cond) fail(m); ok++; console.log('  ✓', m) }
+
+// A tiny original test tone (1 s, 440 Hz) for the upload.
+function tone(path) {
+  const sr = 22050, n = sr
+  const buf = Buffer.alloc(44 + n * 2)
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12)
+  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(sr, 24)
+  buf.writeUInt32LE(sr * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / sr) * 8000), 44 + i * 2)
+  writeFileSync(path, buf)
+}
+const wav = join(OUT, 'Kolir - Test Tone.wav')
+tone(wav)
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const now = Math.floor(Date.now() / 1000)
+const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: UID, role: 'authenticated', aud: 'authenticated', exp: now + 3600, iat: now })}.sig`
+const user = { id: UID, aud: 'authenticated', role: 'authenticated', email: 'resident@test.local', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: new Date().toISOString() }
+const session = { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: 'r', user }
+
+const db = {
+  profile: { id: UID, slug: null, display_name: 'resident', role: 'resident', bio: '', avatar_path: null, socials: {} },
+  tracks: [],
+  sets: [],
+}
+const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) })
+
+async function mockSupabase(page) {
+  await page.route('**/*.supabase.co/**', async (route) => {
+    const req = route.request()
+    const u = new globalThis.URL(req.url())
+    const m = req.method()
+    if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
+    if (u.pathname === '/auth/v1/token') return json(route, session)
+    if (u.pathname === '/auth/v1/user') return json(route, user)
+    if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204 })
+    if (u.pathname.startsWith('/storage/v1/object/')) return json(route, { Key: u.pathname, Id: 'x' })
+    const table = u.pathname.replace('/rest/v1/', '')
+    const single = (req.headers()['accept'] || '').includes('vnd.pgrst.object')
+    if (table === 'profiles') {
+      if (m === 'PATCH') Object.assign(db.profile, req.postDataJSON())
+      return json(route, single ? db.profile : [db.profile])
+    }
+    if (table === 'tracks' || table === 'sets') {
+      if (m === 'POST') {
+        const row = { id: crypto.randomUUID(), is_public: false, created_at: new Date().toISOString(), tracklist: [], ...req.postDataJSON() }
+        db[table].unshift(row)
+        return json(route, single ? row : [row], 201)
+      }
+      if (m === 'PATCH') {
+        const id = u.searchParams.get('id')?.replace('eq.', '')
+        const row = db[table].find((r) => r.id === id)
+        Object.assign(row ?? {}, req.postDataJSON())
+        return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
+      }
+      return json(route, db[table])
+    }
+    return json(route, {}, 404)
+  })
+}
+
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' })
+try {
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(URL)).ok) break } catch {}
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await mockSupabase(page)
+  step('goto'); await page.goto(URL)
+  step('loaded')
+
+  await page.getByTestId('tab-cabinet').click()
+  await page.getByTestId('auth-form').waitFor()
+  check(true, 'cabinet shows the sign-in form')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: join(OUT, 'cabinet-login-390.png'), fullPage: true })
+  check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'no overflow on the sign-in form at 390 px')
+  await page.setViewportSize({ width: 1500, height: 1000 })
+
+  await page.getByTestId('auth-email').fill('resident@test.local')
+  await page.getByTestId('auth-password').fill('password123')
+  await page.getByTestId('auth-submit').click()
+  await page.getByTestId('profile').waitFor({ timeout: 10000 })
+  check((await page.getByTestId('role').textContent()).length > 0, 'signed in, profile and role shown')
+
+  await page.locator('#pf-name').fill('Колир Саунд')
+  check((await page.locator('#pf-slug').inputValue()) === 'kolir-saund', 'page address is made from the name')
+  await page.locator('input[placeholder=instagram]').fill('@kolir.sound')
+  await page.getByTestId('profile-save').click()
+  await page.waitForFunction(() => document.body.textContent.includes('Сохранено') || document.body.textContent.includes('Saved'))
+  check(db.profile.slug === 'kolir-saund' && db.profile.socials.instagram === 'https://instagram.com/kolir.sound', 'profile saved with a clean link')
+
+  await page.getByTestId('upload-tracks-input').setInputFiles(wav)
+  await page.waitForFunction(() => document.querySelector('[data-testid=tracks]')?.textContent.includes('Test Tone'), null, { timeout: 15000 })
+  check(db.tracks[0]?.artist === 'Kolir' && db.tracks[0]?.title === 'Test Tone' && db.tracks[0]?.duration_sec > 0.9, 'track uploaded with artist, title and length')
+  check(db.tracks[0].audio_path.startsWith(`${UID}/tracks/`), 'file stored in the owner folder')
+
+  await page.screenshot({ path: join(OUT, 'cabinet-1500.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: join(OUT, 'cabinet-390.png'), fullPage: true })
+  const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  check(ov <= 0, `no overflow in the cabinet at 390 px (${ov})`)
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`)
+  await browser.close()
+  console.log(`CABINET E2E OK: ${ok} checks. Screenshots in ${OUT}`)
+} catch (e) {
+  console.error('CABINET E2E FAILED:', e.message)
+  process.exitCode = 1
+} finally {
+  server.kill()
+}

@@ -10,9 +10,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worklet.json",
     "test": "vitest run",
     "preview": "vite preview",
-    "e2e": "node scripts/e2e/run.mjs"
+    "e2e": "node scripts/e2e/run.mjs && node scripts/e2e/cabinet.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"

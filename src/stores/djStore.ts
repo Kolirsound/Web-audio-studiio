@@ -134,6 +134,14 @@ function analyze(buffer: AudioBuffer) {
   })
 }
 
+/** BPM and length of a file without touching the decks (used for cloud uploads). */
+export async function analyzeFile(file: Blob): Promise<{ bpm: number | null; duration: number }> {
+  const ctx = new OfflineAudioContext(1, 1, 44100)
+  const buffer = await ctx.decodeAudioData(await file.arrayBuffer())
+  const r = await analyze(buffer)
+  return { bpm: r.beats.bpm > 0 ? Math.round(r.beats.bpm * 100) / 100 : null, duration: buffer.duration }
+}
+
 const loadSavedEq = (): ProEqSettings => {
   try {
     const raw = localStorage.getItem('kolab.proEq')
