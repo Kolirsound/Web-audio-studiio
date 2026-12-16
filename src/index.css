@@ -1,0 +1,24 @@
+/* Copyright (c) 2026 KOLAB. All rights reserved. */
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0a0b10;
+  --color-panel: #141724;
+  --color-panel2: #0e111c;
+  --color-line: #222a42;
+  --color-cyan: #00f0ff;
+  --color-pink: #ff2a85;
+  --color-violet: #7b2cff;
+  --color-muted: #8a94b0;
+}
+
+html, body, #root { height: 100%; }
+body { color: #e8ecf8; font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+input[type=range] { accent-color: var(--color-cyan); }
+.btn { @apply rounded-lg border border-[#2d3654] bg-[#1b2033] px-3 py-1.5 text-xs font-bold tracking-wide text-[#c8d2ec] transition active:scale-95 select-none; }
+.btn-on { @apply border-cyan bg-cyan text-ink; }
+.btn-pink { @apply border-pink bg-pink text-ink; }
+.card { @apply rounded-2xl border border-line bg-panel; }
+.label { @apply text-[10px] font-bold uppercase tracking-widest text-muted; }

@@ -1,0 +1,31 @@
+{
+  "name": "kolab-web-audio-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "KOLAB Web Audio Studio — профессиональный DJ-пульт в браузере",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worklet.json",
+    "test": "vitest run",
+    "preview": "vite preview",
+    "e2e": "node scripts/e2e/run.mjs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright": "^1.63.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
