@@ -41,14 +41,14 @@ const trackB = join(OUT, 'kolab-test-124.wav')
 makeWav(128, 20, trackA)
 makeWav(124, 20, trackB)
 
-const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { stdio: 'ignore' })
-const URL = 'http://localhost:4173/'
+const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { stdio: ['ignore', 'ignore', 'inherit'], detached: true })
+const URL = 'http://127.0.0.1:4173/'
 const fail = (m) => { throw new Error(m) }
 let ok = 0
 const check = (cond, m) => { if (!cond) fail(m); ok++; console.log('  ✓', m) }
 
 async function waitServer() {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     try { if ((await fetch(URL)).ok) return } catch {}
     await new Promise((r) => setTimeout(r, 250))
   }
@@ -123,7 +123,7 @@ try {
   process.exitCode = 1
 } finally {
   await browser?.close().catch(() => {})
-  server.kill()
+  try { process.kill(-server.pid) } catch { server.kill() }
   // A stuck child must never keep CI waiting.
   setTimeout(() => process.exit(process.exitCode ?? 0), 500).unref()
 }

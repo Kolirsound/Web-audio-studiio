@@ -13,7 +13,7 @@ const OUT = process.argv[2] || join(tmpdir(), 'kolab-e2e')
 mkdirSync(OUT, { recursive: true })
 
 const PORT = 4174
-const URL = `http://localhost:${PORT}/`
+const URL = `http://127.0.0.1:${PORT}/`
 const UID = '11111111-1111-1111-1111-111111111111'
 let ok = 0
 const fail = (m) => { throw new Error(m) }
@@ -80,13 +80,15 @@ async function mockSupabase(page) {
   })
 }
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' })
+const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { stdio: ['ignore', 'ignore', 'inherit'], detached: true })
 let browser
 try {
-  for (let i = 0; i < 60; i++) {
-    try { if ((await fetch(URL)).ok) break } catch {}
-    await new Promise((r) => setTimeout(r, 250))
+  let up = false
+  for (let i = 0; i < 120 && !up; i++) {
+    try { up = (await fetch(URL)).ok } catch {}
+    if (!up) await new Promise((r) => setTimeout(r, 250))
   }
+  if (!up) fail('preview server did not start')
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } })
   const errors = []
@@ -138,7 +140,7 @@ try {
   process.exitCode = 1
 } finally {
   await browser?.close().catch(() => {})
-  server.kill()
+  try { process.kill(-server.pid) } catch { server.kill() }
   // A stuck child must never keep CI waiting.
   setTimeout(() => process.exit(process.exitCode ?? 0), 500).unref()
 }
