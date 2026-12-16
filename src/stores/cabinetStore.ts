@@ -54,6 +54,7 @@ interface CabinetState {
   dismissAgentKey(): void
 }
 
+// Passwords are trimmed everywhere: a space copied along with a password from a chat must not break sign-in.
 let inited = false
 const msg = (e: unknown) => {
   const code = (e as { code?: unknown })?.code
@@ -111,14 +112,14 @@ export const useCabinet = create<CabinetState>((set, get) => {
 
     signIn: (email, password) =>
       run(async () => {
-        const { error } = await supabase!.auth.signInWithPassword({ email, password })
+        const { error } = await supabase!.auth.signInWithPassword({ email: email.trim(), password: password.trim() })
         if (error) throw error
       }),
 
     async signUp(email, password, name) {
       let confirmed = false
       await run(async () => {
-        const { data, error } = await supabase!.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: redirect() } })
+        const { data, error } = await supabase!.auth.signUp({ email: email.trim(), password: password.trim(), options: { data: { name }, emailRedirectTo: redirect() } })
         if (error) throw error
         confirmed = !!data.session
       })
@@ -128,20 +129,20 @@ export const useCabinet = create<CabinetState>((set, get) => {
     magicLink: (email) =>
       run(async () => {
         // Sign-in only: accounts are created by "Create account", always with a password.
-        const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect(), shouldCreateUser: false } })
+        const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect(), shouldCreateUser: false } })
         if (error) throw error
       }),
 
     resetPassword: (email) =>
       run(async () => {
-        const { error } = await supabase!.auth.resetPasswordForEmail(email, { redirectTo: redirect() })
+        const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect() })
         if (error) throw error
       }),
 
     async setPassword(password) {
       try {
         await run(async () => {
-          const { error } = await supabase!.auth.updateUser({ password })
+          const { error } = await supabase!.auth.updateUser({ password: password.trim() })
           if (error) throw error
           set({ recovery: false })
         })
