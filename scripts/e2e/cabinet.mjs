@@ -122,7 +122,8 @@ try {
   await page.getByTestId('cab-error').waitFor()
   const errText = await page.getByTestId('cab-error').textContent()
   check(/Неверный e-mail или пароль|Wrong e-mail or password/.test(errText), 'wrong password shows a clear message')
-  await page.getByTestId('auth-password').fill('password123')
+  // A trailing space, as when the password is copied from a chat, must still work.
+  await page.getByTestId('auth-password').fill('password123 ')
   await page.getByTestId('auth-submit').click()
   await page.getByTestId('profile').waitFor({ timeout: 10000 })
   check((await page.getByTestId('role').textContent()).length > 0, 'signed in, profile and role shown')
