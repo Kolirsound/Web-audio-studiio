@@ -52,8 +52,14 @@ async function mockSupabase(page) {
     const u = new globalThis.URL(req.url())
     const m = req.method()
     if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
-    if (u.pathname === '/auth/v1/token') return json(route, session)
-    if (u.pathname === '/auth/v1/user') return json(route, user)
+    if (u.pathname === '/auth/v1/token') {
+      if (req.postDataJSON()?.password !== 'password123') return json(route, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400)
+      return json(route, session)
+    }
+    if (u.pathname === '/auth/v1/user') {
+      if (m === 'PUT') db.newPassword = req.postDataJSON()?.password
+      return json(route, user)
+    }
     if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (u.pathname.startsWith('/storage/v1/object/')) return json(route, { Key: u.pathname, Id: 'x' })
     const table = u.pathname.replace('/rest/v1/', '')
@@ -108,6 +114,11 @@ try {
   await page.setViewportSize({ width: 1500, height: 1000 })
 
   await page.getByTestId('auth-email').fill('resident@test.local')
+  await page.getByTestId('auth-password').fill('wrong-password')
+  await page.getByTestId('auth-submit').click()
+  await page.getByTestId('cab-error').waitFor()
+  const errText = await page.getByTestId('cab-error').textContent()
+  check(/Неверный e-mail или пароль|Wrong e-mail or password/.test(errText), 'wrong password shows a clear message')
   await page.getByTestId('auth-password').fill('password123')
   await page.getByTestId('auth-submit').click()
   await page.getByTestId('profile').waitFor({ timeout: 10000 })
@@ -119,6 +130,11 @@ try {
   await page.getByTestId('profile-save').click()
   await page.waitForFunction(() => document.body.textContent.includes('Сохранено') || document.body.textContent.includes('Saved'))
   check(db.profile.slug === 'kolir-saund' && db.profile.socials.instagram === 'https://instagram.com/kolir.sound', 'profile saved with a clean link')
+
+  await page.getByTestId('new-password').fill('new-secret-123')
+  await page.getByTestId('set-password').click()
+  await page.waitForFunction(() => /Пароль сохранён|Password saved/.test(document.body.textContent))
+  check(db.newPassword === 'new-secret-123', 'password can be set from the profile')
 
   await page.getByTestId('upload-tracks-input').setInputFiles(wav)
   await page.waitForFunction(() => document.querySelector('[data-testid=tracks]')?.textContent.includes('Test Tone'), null, { timeout: 15000 })

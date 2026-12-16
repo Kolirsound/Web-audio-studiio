@@ -7,11 +7,56 @@ import { formatTracklist, isValidSlug, parseTracklist, slugify, SOCIALS, type So
 import type { CloudSet } from '../../cabinet/api'
 import { useT } from '../useT'
 
+const ERROR_KEYS = {
+  invalid_credentials: 'errInvalidCredentials',
+  over_email_send_rate_limit: 'errRateLimit',
+  over_request_rate_limit: 'errRateLimit',
+  email_not_confirmed: 'errNotConfirmed',
+  weak_password: 'errWeakPassword',
+  otp_disabled: 'errNoAccount',
+  user_not_found: 'errNoAccount',
+  same_password: 'errSamePassword',
+  user_already_exists: 'errUserExists',
+  email_exists: 'errUserExists',
+} as const
+
 function ErrorLine() {
   const t = useT()
   const error = useCabinet((s) => s.error)
-  if (!error) return null
-  return <p className="text-xs text-pink" data-testid="cab-error">{t.errorPrefix}: {error}</p>
+  if (!error || error === 'slug-taken') return null
+  const key = ERROR_KEYS[error as keyof typeof ERROR_KEYS]
+  return <p className="text-xs text-pink" data-testid="cab-error">{key ? t[key] : `${t.errorPrefix}: ${error}`}</p>
+}
+
+function PasswordForm({ highlight }: { highlight?: boolean }) {
+  const t = useT()
+  const c = useCabinet()
+  const [pw, setPw] = useState('')
+  const [done, setDone] = useState(false)
+  return (
+    <form
+      className={`flex min-w-0 flex-col gap-2 ${highlight ? 'card border-cyan p-4' : ''}`}
+      data-testid="password-form"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setDone(false)
+        if (await c.setPassword(pw)) {
+          setDone(true)
+          setPw('')
+        }
+      }}
+    >
+      <div className="label">{t.passwordTitle}</div>
+      {highlight && <p className="text-sm">{t.recoveryHint}</p>}
+      <div className="flex min-w-0 gap-2">
+        <input className="field" type="password" autoComplete="new-password" minLength={8} required placeholder={`${t.newPassword} · ${t.passwordHint}`} value={pw} onChange={(e) => setPw(e.target.value)} data-testid="new-password" />
+        <button className="btn btn-on shrink-0 px-4" disabled={c.busy || pw.length < 8} data-testid="set-password">
+          {t.setPassword}
+        </button>
+      </div>
+      {done && <p className="text-xs text-[#22E39A]">{t.passwordSaved}</p>}
+    </form>
+  )
 }
 
 function AuthForm() {
@@ -58,7 +103,33 @@ function AuthForm() {
       >
         {t.magicLink}
       </button>
-      <button type="button" className="text-xs text-cyan underline" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
+      {mode === 'in' && (
+        <button
+          type="button"
+          className="text-xs text-muted underline"
+          disabled={c.busy || !email}
+          data-testid="forgot-password"
+          onClick={async () => {
+            try {
+              await c.resetPassword(email)
+              setNote(t.resetSent)
+            } catch {
+              // shown by ErrorLine
+            }
+          }}
+        >
+          {t.forgotPassword}
+        </button>
+      )}
+      <button
+        type="button"
+        className="text-xs text-cyan underline"
+        onClick={() => {
+          c.clearError()
+          setNote('')
+          setMode(mode === 'in' ? 'up' : 'in')
+        }}
+      >
         {mode === 'in' ? `${t.noAccount} ${t.signUp}` : t.haveAccount}
       </button>
       {note && <p className="text-xs text-[#22E39A]">{note}</p>}
@@ -153,6 +224,9 @@ function ProfileCard() {
         </button>
         {saved && <span className="text-xs text-[#22E39A]">{t.saved}</span>}
         {c.error === 'slug-taken' && <span className="text-xs text-pink">{t.slugTaken}</span>}
+      </div>
+      <div className="mt-2 border-t border-line pt-3">
+        <PasswordForm />
       </div>
     </section>
   )
@@ -314,6 +388,7 @@ export function CabinetView() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
       <div className="flex min-w-0 flex-col gap-3">
+        {c.recovery && <PasswordForm highlight />}
         <ProfileCard key={c.profile.id} />
         {!canUpload && <p className="card p-4 text-sm text-muted" data-testid="listener-note">{t.listenerNote}</p>}
         <ErrorLine />
