@@ -98,6 +98,16 @@ export async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** The key from "Authorization: Bearer kolab_…", a bare "Authorization: kolab_…", or "X-API-Key: kolab_…". */
+export function keyFromHeaders(h: Headers): string | null {
+  const auth = h.get('authorization')?.trim() ?? ''
+  const bearer = auth.match(/^Bearer\s+(\S+)$/i)?.[1]
+  if (bearer) return `Bearer ${bearer}`
+  if (KEY_RE.test(auth)) return `Bearer ${auth}`
+  const x = (h.get('x-api-key') ?? h.get('x-auth-token'))?.trim()
+  return x ? `Bearer ${x}` : null
+}
+
 export async function authenticate(header: string | null, store: Store): Promise<{ key: KeyRow; owner: Owner }> {
   const token = header?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? ''
   if (!KEY_RE.test(token)) throw new ApiError(401, 'unauthorized', 'Missing or malformed agent key (Authorization: Bearer kolab_...)')
@@ -399,7 +409,7 @@ export function subPath(pathname: string): string {
 
 export const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, mcp-method, mcp-name, x-client-info, apikey',
+  'Access-Control-Allow-Headers': 'authorization, x-api-key, x-auth-token, content-type, accept, mcp-protocol-version, mcp-session-id, mcp-method, mcp-name, x-client-info, apikey',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
   'Access-Control-Expose-Headers': 'mcp-protocol-version',
 }
@@ -427,7 +437,7 @@ async function readJson(req: Request): Promise<unknown> {
 export const INDEX = {
   name: 'KOLAB Agents API',
   version: '1.0.0',
-  auth: 'Authorization: Bearer kolab_... (create a key in the KOLAB cabinet, tab "Agents")',
+  auth: 'Authorization: Bearer kolab_... or X-API-Key: kolab_... (create a key in the KOLAB cabinet, block "AI agents")',
   mcp: 'POST /mcp (Model Context Protocol, Streamable HTTP, JSON responses)',
   rest: ROUTES.map((r) => `${r.method} ${r.path.source.replace(/^\^\\?|\$$/g, '').replace(/\\\//g, '/').replace('(?<id>[^/]+)', ':id')} → ${r.op}`),
   scopes: SCOPES,
@@ -448,7 +458,7 @@ export async function handle(req: Request, store: Store, now = Date.now()): Prom
     return known ? json(405, { error: { code: 'method_not_allowed', message: `${req.method} not allowed here` } }) : json(404, { error: { code: 'not_found', message: `No route ${path}` } })
   }
   try {
-    const auth = await authenticate(req.headers.get('authorization'), store)
+    const auth = await authenticate(keyFromHeaders(req.headers), store)
     const ctx: Ctx = { ...auth, store, now }
     const input: Input = Object.fromEntries(url.searchParams)
     if (req.method !== 'GET') {
@@ -496,7 +506,7 @@ async function handleMcp(req: Request, store: Store, now: number): Promise<Respo
   // Every MCP call needs a valid key, so an unauthenticated client gets a plain 401.
   let auth: { key: KeyRow; owner: Owner }
   try {
-    auth = await authenticate(req.headers.get('authorization'), store)
+    auth = await authenticate(keyFromHeaders(req.headers), store)
   } catch (e) {
     const err = e as ApiError
     return json(401, rpcErr(m.id ?? null, -32001, err.message), { 'WWW-Authenticate': 'Bearer realm="kolab-agents"' })
