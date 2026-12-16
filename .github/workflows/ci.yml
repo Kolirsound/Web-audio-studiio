@@ -18,14 +18,16 @@ jobs:
       - run: npm run typecheck
       - run: npx vitest run
       - run: npx vite build
-      - name: No React in audio/dj/library
-        run: "! grep -rln \"from 'react'\" src/audio src/dj src/library"
+      - name: No React in audio, DSP and data modules
+        run: "! grep -rln \"from 'react'\" src/audio src/dj src/library src/studio src/cabinet src/radio src/backend"
       - run: npx playwright install --with-deps chromium
       - run: node scripts/e2e/run.mjs e2e-out
         timeout-minutes: 5
       - run: node scripts/e2e/cabinet.mjs e2e-out
         timeout-minutes: 5
       - run: node scripts/e2e/radio.mjs e2e-out
+        timeout-minutes: 5
+      - run: node scripts/e2e/studio.mjs e2e-out
         timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         if: always()

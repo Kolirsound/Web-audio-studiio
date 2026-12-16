@@ -2,6 +2,7 @@
 // Resident cabinet data access over Supabase. No React here.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cleanSocials, isValidSlug, storagePath, type Social, type TracklistItem } from './validate'
+import { cleanKeyName, generateAgentKey, sha256Hex, type AgentKey, type AgentScope } from './agentKeys'
 
 export type Role = 'listener' | 'resident' | 'admin'
 
@@ -128,5 +129,28 @@ export class CabinetApi {
     const d = check(await this.db.storage.from('audio').createSignedUrl(path, 3600))
     if (!d?.signedUrl) throw new Error('no-url')
     return d.signedUrl
+  }
+
+  async agentKeys(userId: string): Promise<AgentKey[]> {
+    return check(await this.db.from('agent_keys').select('id, name, scopes, created_at, last_used_at, revoked_at').eq('owner_id', userId).order('created_at', { ascending: false })) as AgentKey[]
+  }
+
+  /** Creates a key; the plain key is returned once and never stored. */
+  async createAgentKey(userId: string, name: string, scopes: AgentScope[]): Promise<{ row: AgentKey; key: string }> {
+    const key = generateAgentKey()
+    const row = check(
+      await this.db
+        .from('agent_keys')
+        .insert({ owner_id: userId, name: cleanKeyName(name) || 'Agent', scopes, key_hash: await sha256Hex(key) })
+        .select('id, name, scopes, created_at, last_used_at, revoked_at')
+        .single(),
+    ) as AgentKey
+    return { row, key }
+  }
+
+  async revokeAgentKey(id: string): Promise<string> {
+    const at = new Date().toISOString()
+    check(await this.db.from('agent_keys').update({ revoked_at: at }).eq('id', id))
+    return at
   }
 }

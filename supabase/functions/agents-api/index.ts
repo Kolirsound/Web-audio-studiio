@@ -1,0 +1,60 @@
+// Copyright (c) 2026 KOLAB. All rights reserved.
+// Supabase Edge Function "agents-api": REST + MCP access for AI agents with KOLAB agent keys.
+// Deploy with JWT verification off: agents authenticate with their own kolab_ key, checked in core.ts.
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { handle, type NewSet, type NewShow, type Owner, type SetRow, type ShowRow, type Store, type TrackPatch, type TrackRow, type KeyRow } from './core.ts'
+
+const url = Deno.env.get('SUPABASE_URL')!
+const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')!
+const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } })
+
+const TRACK_COLS = 'id, owner_id, title, artist, bpm, musical_key, duration_sec, is_public, created_at'
+const SET_COLS = 'id, owner_id, title, description, tracklist, recorded_at, is_public, created_at'
+const SHOW_COLS = 'id, host_id, title, description, starts_at, ends_at, stream_url, status'
+
+function check<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message)
+  return r.data
+}
+
+const store: Store = {
+  async findKey(hash) {
+    return check(await db.from('agent_keys').select('id, owner_id, name, scopes, revoked_at').eq('key_hash', hash).maybeSingle()) as KeyRow | null
+  },
+  async touchKey(id) {
+    check(await db.from('agent_keys').update({ last_used_at: new Date().toISOString() }).eq('id', id))
+  },
+  async owner(id) {
+    return check(await db.from('profiles').select('id, display_name, slug, role').eq('id', id).maybeSingle()) as Owner | null
+  },
+  async listTracks({ ownerId, publicOnly, limit }) {
+    let q = db.from('tracks').select(TRACK_COLS).order('created_at', { ascending: false }).limit(limit)
+    if (ownerId) q = q.eq('owner_id', ownerId)
+    if (publicOnly) q = q.eq('is_public', true)
+    return check(await q) as TrackRow[]
+  },
+  async getTrack(id) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+    return check(await db.from('tracks').select(TRACK_COLS).eq('id', id).maybeSingle()) as TrackRow | null
+  },
+  async updateTrack(id, patch: TrackPatch) {
+    return check(await db.from('tracks').update(patch).eq('id', id).select(TRACK_COLS).single()) as TrackRow
+  },
+  async listSets({ ownerId, publicOnly, limit }) {
+    let q = db.from('sets').select(SET_COLS).order('created_at', { ascending: false }).limit(limit)
+    if (ownerId) q = q.eq('owner_id', ownerId)
+    if (publicOnly) q = q.eq('is_public', true)
+    return check(await q) as SetRow[]
+  },
+  async insertSet(row: NewSet) {
+    return check(await db.from('sets').insert(row).select(SET_COLS).single()) as SetRow
+  },
+  async listShows(from, to) {
+    return check(await db.from('radio_shows').select(SHOW_COLS).lt('starts_at', to).gt('ends_at', from).order('starts_at').limit(200)) as ShowRow[]
+  },
+  async insertShow(row: NewShow) {
+    return check(await db.from('radio_shows').insert(row).select(SHOW_COLS).single()) as ShowRow
+  },
+}
+
+Deno.serve((req) => handle(req, store))

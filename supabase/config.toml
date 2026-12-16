@@ -1,0 +1,5 @@
+# Copyright (c) 2026 KOLAB. All rights reserved.
+# Only the settings this repo relies on. Agents authenticate with their own kolab_ keys,
+# so the gateway must not demand a Supabase JWT for this function.
+[functions.agents-api]
+verify_jwt = false

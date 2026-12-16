@@ -7,6 +7,7 @@ import { MixerView } from './modules/dj/MixerView'
 import { MasterPanel } from './modules/dj/MasterPanel'
 import { LibraryPanel } from './modules/dj/LibraryPanel'
 const RadioView = lazy(() => import('./modules/radio/RadioView').then((m) => ({ default: m.RadioView })))
+const StudioView = lazy(() => import('./modules/studio/StudioView').then((m) => ({ default: m.StudioView })))
 const CabinetView = lazy(() => import('./modules/cabinet/CabinetView').then((m) => ({ default: m.CabinetView })))
 
 function StartOverlay() {
@@ -59,7 +60,7 @@ export default function App() {
   const started = useDj((s) => s.started)
   const lang = useDj((s) => s.lang)
   const setLang = useDj((s) => s.setLang)
-  const [tab, setTab] = useState<'console' | 'radio' | 'cabinet'>(() => (location.hash === '#cabinet' ? 'cabinet' : location.hash === '#radio' ? 'radio' : 'console'))
+  const [tab, setTab] = useState<'console' | 'radio' | 'studio' | 'cabinet'>(() => (location.hash === '#cabinet' ? 'cabinet' : location.hash === '#radio' ? 'radio' : location.hash === '#studio' ? 'studio' : 'console'))
   useShortcuts()
   // A sign-in link opens the app with the session in the URL: pick it up and show the cabinet.
   useEffect(() => {
@@ -78,28 +79,36 @@ export default function App() {
     <div className="mx-auto flex min-h-full max-w-[1600px] flex-col gap-3 p-3">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <img src="./icon.svg" alt="" className="h-9 w-9 rounded-xl" />
-        <div className="min-w-0 flex-1">
+        <div className="hidden min-w-0 flex-1 sm:block">
           <h1 className="whitespace-nowrap text-lg font-black tracking-wide text-cyan">{t.appTitle}</h1>
           <p className="hidden truncate text-xs text-muted sm:block">{t.tagline}</p>
         </div>
-        <nav className="flex gap-1">
-          <button className={`btn ${tab === 'console' ? 'btn-on' : ''}`} onClick={() => setTab('console')} data-testid="tab-console">
+        <nav className="ml-auto flex gap-1">
+          <button className={`btn nav-btn ${tab === 'console' ? 'btn-on' : ''}`} onClick={() => setTab('console')} data-testid="tab-console">
             {t.tabConsole}
           </button>
-          <button className={`btn ${tab === 'radio' ? 'btn-on' : ''}`} onClick={() => setTab('radio')} data-testid="tab-radio">
+          <button className={`btn nav-btn ${tab === 'radio' ? 'btn-on' : ''}`} onClick={() => setTab('radio')} data-testid="tab-radio">
             {t.tabRadio}
           </button>
-          <button className={`btn ${tab === 'cabinet' ? 'btn-on' : ''}`} onClick={() => setTab('cabinet')} data-testid="tab-cabinet">
+          <button className={`btn nav-btn ${tab === 'studio' ? 'btn-on' : ''}`} onClick={() => setTab('studio')} data-testid="tab-studio">
+            {t.tabStudio}
+          </button>
+          <button className={`btn nav-btn ${tab === 'cabinet' ? 'btn-on' : ''}`} onClick={() => setTab('cabinet')} data-testid="tab-cabinet">
             {t.tabCabinet}
           </button>
         </nav>
-        <button className="btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')} aria-label="language">
+        <button className="btn nav-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')} aria-label="language">
           {lang === 'ru' ? 'EN' : 'RU'}
         </button>
       </header>
       {tab === 'radio' && (
         <Suspense fallback={null}>
           <RadioView />
+        </Suspense>
+      )}
+      {tab === 'studio' && (
+        <Suspense fallback={null}>
+          <StudioView />
         </Suspense>
       )}
       {tab === 'cabinet' && (

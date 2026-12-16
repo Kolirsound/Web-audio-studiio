@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../backend/supabase'
 import { CabinetApi, type CloudSet, type CloudTrack, type Profile } from '../cabinet/api'
+import type { AgentKey, AgentScope } from '../cabinet/agentKeys'
 import { isAudioFile, MAX_AUDIO_BYTES, titleFromFileName, type TracklistItem } from '../cabinet/validate'
 import { analyzeFile, useDj, type DeckId } from './djStore'
 
@@ -21,6 +22,9 @@ interface CabinetState {
   tracks: CloudTrack[]
   sets: CloudSet[]
   uploads: Upload[]
+  agentKeys: AgentKey[]
+  /** Plain key of the key just created: shown once, cleared on dismiss. */
+  newAgentKey: string | null
   busy: boolean
   /** Supabase error code (e.g. invalid_credentials) or a plain message. */
   error: string | null
@@ -45,6 +49,9 @@ interface CabinetState {
   updateSet(id: string, patch: Partial<Pick<CloudSet, 'title' | 'description' | 'tracklist' | 'is_public'>>): Promise<void>
   deleteSet(s: CloudSet): Promise<void>
   loadToDeck(deck: DeckId, path: string, title: string): Promise<void>
+  createAgentKey(name: string, scopes: AgentScope[]): Promise<void>
+  revokeAgentKey(id: string): Promise<void>
+  dismissAgentKey(): void
 }
 
 let inited = false
@@ -76,6 +83,8 @@ export const useCabinet = create<CabinetState>((set, get) => {
     tracks: [],
     sets: [],
     uploads: [],
+    agentKeys: [],
+    newAgentKey: null,
     busy: false,
     error: null,
     recovery: false,
@@ -88,7 +97,7 @@ export const useCabinet = create<CabinetState>((set, get) => {
         const prev = get().session?.user.id
         set({ session, ready: true })
         if (event === 'PASSWORD_RECOVERY') set({ recovery: true })
-        if (!session) set({ profile: null, tracks: [], sets: [] })
+        if (!session) set({ profile: null, tracks: [], sets: [], agentKeys: [], newAgentKey: null })
         else if (session.user.id !== prev) void get().refresh().catch(() => {})
       })
     },
@@ -96,8 +105,8 @@ export const useCabinet = create<CabinetState>((set, get) => {
     async refresh() {
       if (!api || !uid()) return
       const id = uid()
-      const [profile, tracks, sets] = await Promise.all([api.profile(id), api.tracks(id), api.sets(id)])
-      set({ profile, tracks, sets })
+      const [profile, tracks, sets, agentKeys] = await Promise.all([api.profile(id), api.tracks(id), api.sets(id), api.agentKeys(id).catch(() => [])])
+      set({ profile, tracks, sets, agentKeys })
     },
 
     signIn: (email, password) =>
@@ -231,5 +240,19 @@ export const useCabinet = create<CabinetState>((set, get) => {
         const ext = path.split('.').pop() ?? 'mp3'
         await useDj.getState().loadFile(deck, new File([blob], `${title}.${ext}`, { type: blob.type }))
       }),
+
+    createAgentKey: (name, scopes) =>
+      run(async () => {
+        const { row, key } = await api!.createAgentKey(uid(), name, scopes)
+        set((s) => ({ agentKeys: [row, ...s.agentKeys], newAgentKey: key }))
+      }),
+
+    revokeAgentKey: (id) =>
+      run(async () => {
+        const at = await api!.revokeAgentKey(id)
+        set((s) => ({ agentKeys: s.agentKeys.map((k) => (k.id === id ? { ...k, revoked_at: at } : k)) }))
+      }),
+
+    dismissAgentKey: () => set({ newAgentKey: null }),
   }
 })
