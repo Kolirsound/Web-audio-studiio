@@ -22,7 +22,10 @@ interface CabinetState {
   sets: CloudSet[]
   uploads: Upload[]
   busy: boolean
+  /** Supabase error code (e.g. invalid_credentials) or a plain message. */
   error: string | null
+  /** The user opened a password-reset link and must choose a new password. */
+  recovery: boolean
   avatarBust: string
   init(): void
   refresh(): Promise<void>
@@ -30,6 +33,9 @@ interface CabinetState {
   signUp(email: string, password: string, name: string): Promise<boolean>
   magicLink(email: string): Promise<void>
   signOut(): Promise<void>
+  resetPassword(email: string): Promise<void>
+  setPassword(password: string): Promise<boolean>
+  clearError(): void
   saveProfile(p: Pick<Profile, 'display_name' | 'slug' | 'bio' | 'socials'>): Promise<boolean>
   uploadAvatar(file: File): Promise<void>
   uploadTracks(files: FileList | File[]): Promise<void>
@@ -42,7 +48,11 @@ interface CabinetState {
 }
 
 let inited = false
-const msg = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const msg = (e: unknown) => {
+  const code = (e as { code?: unknown })?.code
+  if (typeof code === 'string' && code) return code
+  return e instanceof Error ? e.message : String(e)
+}
 const redirect = () => window.location.origin + window.location.pathname
 
 export const useCabinet = create<CabinetState>((set, get) => {
@@ -68,14 +78,16 @@ export const useCabinet = create<CabinetState>((set, get) => {
     uploads: [],
     busy: false,
     error: null,
+    recovery: false,
     avatarBust: '',
 
     init() {
       if (!supabase || inited) return
       inited = true
-      supabase.auth.onAuthStateChange((_event, session) => {
+      supabase.auth.onAuthStateChange((event, session) => {
         const prev = get().session?.user.id
         set({ session, ready: true })
+        if (event === 'PASSWORD_RECOVERY') set({ recovery: true })
         if (!session) set({ profile: null, tracks: [], sets: [] })
         else if (session.user.id !== prev) void get().refresh().catch(() => {})
       })
@@ -106,9 +118,31 @@ export const useCabinet = create<CabinetState>((set, get) => {
 
     magicLink: (email) =>
       run(async () => {
-        const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect() } })
+        // Sign-in only: accounts are created by "Create account", always with a password.
+        const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect(), shouldCreateUser: false } })
         if (error) throw error
       }),
+
+    resetPassword: (email) =>
+      run(async () => {
+        const { error } = await supabase!.auth.resetPasswordForEmail(email, { redirectTo: redirect() })
+        if (error) throw error
+      }),
+
+    async setPassword(password) {
+      try {
+        await run(async () => {
+          const { error } = await supabase!.auth.updateUser({ password })
+          if (error) throw error
+          set({ recovery: false })
+        })
+        return true
+      } catch {
+        return false
+      }
+    },
+
+    clearError: () => set({ error: null }),
 
     signOut: () =>
       run(async () => {
