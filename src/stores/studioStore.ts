@@ -4,13 +4,23 @@ import { create } from 'zustand'
 import StudioWorker from '../studio/studio.worker.ts?worker'
 import { clonePreset, type MasterSettings, type PresetId } from '../studio/master'
 import type { LoudnessReport } from '../studio/loudness'
-import type { WavFormat } from '../studio/wav'
+import { exportFormat, isExportId, type ExportId } from '../studio/exportFormat'
 import { decodeRate, sniffSampleRate } from '../studio/sniff'
 import { computeWaveform, type WaveformData } from '../audio/analysis/waveform'
 import { mixToMono } from '../audio/analysis/bpm'
 import type { KeyInfo } from '../audio/analysis/key'
 
 export const MAX_STUDIO_SECONDS = 20 * 60
+
+function savedFormat(): ExportId {
+  try {
+    const v = localStorage.getItem('kolab.studio.format')
+    if (isExportId(v)) return v
+  } catch {
+    // no storage
+  }
+  return 'wav24'
+}
 
 export interface StudioReport {
   before: LoudnessReport
@@ -43,19 +53,27 @@ interface StudioState {
   masterWave: WaveformData | null
   preset: PresetId
   settings: MasterSettings
-  bits: WavFormat
+  format: ExportId
   busy: boolean
   progress: number
   report: StudioReport | null
-  /** Object URL of the rendered WAV. */
-  wavUrl: string | null
+  /** Object URL of the encoded master file (WAV, FLAC or MP3). */
+  fileUrl: string | null
+  /** Size of that file, bytes. */
+  fileSize: number
+  /** Format the file at fileUrl is in (may lag behind `format` while re-encoding). */
+  fileFormat: ExportId | null
+  /** Re-encoding in another format, without mastering again. */
+  encoding: boolean
+  /** True peak of the MP3 as a player decodes it, dBTP; null for lossless or while measuring. */
+  lossyPeakDb: number | null
   error: string | null
   playing: boolean
   side: Side
   load(file: File): Promise<void>
   setPreset(id: PresetId): void
   update(patch: Partial<MasterSettings>): void
-  setBits(b: WavFormat): void
+  setFormat(f: ExportId): void
   render(): Promise<void>
   play(): Promise<void>
   stop(): void
@@ -66,7 +84,8 @@ interface StudioState {
 
 let orig: Float32Array[] | null = null
 let mastered: Float32Array[] | null = null
-let wavBlob: Blob | null = null
+let fileBlob: Blob | null = null
+let encodeId = 0
 let worker: Worker | null = null
 let analyzer: Worker | null = null
 let jobId = 0
@@ -117,6 +136,57 @@ export const useStudio = create<StudioState>((set, get) => {
     offset = from
     set({ playing: true, side })
   }
+  /** Takes a freshly encoded file; for MP3, reads it back to measure the peaks the codec added. */
+  const setFile = (bytes: ArrayBuffer, format: ExportId) => {
+    const fmt = exportFormat(format)
+    const old = get().fileUrl
+    if (old) URL.revokeObjectURL(old)
+    fileBlob = new Blob([bytes], { type: fmt.mime })
+    set({ fileUrl: URL.createObjectURL(fileBlob), fileSize: bytes.byteLength, fileFormat: format, encoding: false, lossyPeakDb: null })
+    if (fmt.lossy) void measureLossyPeak(fileBlob, ++encodeId)
+  }
+  const measureLossyPeak = async (blob: Blob, id: number) => {
+    try {
+      const dec = new OfflineAudioContext(2, 1, get().sampleRate || 44100)
+      const audio = await dec.decodeAudioData(await blob.arrayBuffer())
+      const chs = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i).slice())
+      if (id !== encodeId || !worker) return
+      const peakId = ++jobId
+      const peak = await new Promise<number>((resolve) => {
+        const w = worker!
+        const prev = w.onmessage
+        w.onmessage = (ev) => {
+          if (ev.data.id !== peakId) return prev?.call(w, ev)
+          w.onmessage = prev
+          resolve(ev.data.peakDb)
+        }
+        w.postMessage({ kind: 'peak', id: peakId, channels: chs }, chs.map((c) => c.buffer))
+      })
+      if (id === encodeId) set({ lossyPeakDb: peak })
+    } catch {
+      // the browser cannot decode it back: no measurement, the file is still fine
+    }
+  }
+  const encodeAs = (format: ExportId) => {
+    if (!mastered || !worker) return Promise.resolve()
+    const id = ++jobId
+    const mine = ++encodeId
+    set({ encoding: true, progress: 0, lossyPeakDb: null })
+    return new Promise<void>((resolve) => {
+      worker!.onmessage = (ev) => {
+        const m = ev.data
+        if (m.id !== id) return
+        if (typeof m.progress === 'number') return set({ progress: m.progress })
+        if (mine !== encodeId) return resolve()
+        if (m.error) set({ encoding: false, error: m.error })
+        else setFile(m.file, format)
+        resolve()
+      }
+      const copies = mastered!.map((c) => c.slice())
+      worker!.postMessage({ kind: 'encode', id, channels: copies, sampleRate: get().sampleRate, format }, copies.map((c) => c.buffer))
+    })
+  }
+
   // Analysis runs in its own worker, so it never waits for (or delays) a render.
   const analyzeTrack = (chs: Float32Array[], sampleRate: number) => {
     const id = ++analyzeId
@@ -132,11 +202,12 @@ export const useStudio = create<StudioState>((set, get) => {
   }
   const clearResult = () => {
     mastered = null
-    wavBlob = null
+    fileBlob = null
+    encodeId++
     delete buffers.master
-    const url = get().wavUrl
+    const url = get().fileUrl
     if (url) URL.revokeObjectURL(url)
-    set({ report: null, wavUrl: null, masterWave: null, side: 'orig' })
+    set({ report: null, fileUrl: null, fileSize: 0, fileFormat: null, encoding: false, lossyPeakDb: null, masterWave: null, side: 'orig' })
   }
 
   return {
@@ -149,11 +220,15 @@ export const useStudio = create<StudioState>((set, get) => {
     masterWave: null,
     preset: 'streaming',
     settings: clonePreset('streaming'),
-    bits: 24,
+    format: savedFormat(),
     busy: false,
     progress: 0,
     report: null,
-    wavUrl: null,
+    fileUrl: null,
+    fileSize: 0,
+    fileFormat: null,
+    encoding: false,
+    lossyPeakDb: null,
     error: null,
     playing: false,
     side: 'orig',
@@ -188,8 +263,16 @@ export const useStudio = create<StudioState>((set, get) => {
       set((s) => ({ settings: { ...s.settings, ...patch } }))
     },
 
-    setBits(bits) {
-      set({ bits })
+    setFormat(format) {
+      if (format === get().format) return
+      try {
+        localStorage.setItem('kolab.studio.format', format)
+      } catch {
+        // private mode: the choice just isn't remembered
+      }
+      set({ format })
+      // A finished master is re-encoded in the new format; no need to master again.
+      if (mastered && !get().busy) void encodeAs(format)
     },
 
     render() {
@@ -199,7 +282,7 @@ export const useStudio = create<StudioState>((set, get) => {
       const id = ++jobId
       if (!worker) worker = new StudioWorker()
       set({ busy: true, progress: 0, error: null })
-      const { settings, bits, sampleRate } = get()
+      const { settings, format, sampleRate } = get()
       return new Promise<void>((resolve) => {
         worker!.onmessage = (ev) => {
           const m = ev.data
@@ -210,13 +293,13 @@ export const useStudio = create<StudioState>((set, get) => {
             return resolve()
           }
           mastered = m.channels
-          wavBlob = new Blob([m.wav], { type: 'audio/wav' })
-          set({ busy: false, progress: 1, report: m.report, masterWave: m.wave, wavUrl: URL.createObjectURL(wavBlob), side: 'master' })
+          set({ busy: false, progress: 1, report: m.report, masterWave: m.wave, side: 'master' })
+          setFile(m.file, format)
           resolve()
         }
         // Copies go to the worker; the original stays here for A/B.
         const copies = orig!.map((c) => c.slice())
-        worker!.postMessage({ id, channels: copies, sampleRate, settings, bits }, copies.map((c) => c.buffer))
+        worker!.postMessage({ id, channels: copies, sampleRate, settings, format }, copies.map((c) => c.buffer))
       })
     },
 
@@ -245,9 +328,11 @@ export const useStudio = create<StudioState>((set, get) => {
     },
 
     masterFile() {
-      if (!wavBlob) return null
+      const f = get().fileFormat
+      if (!fileBlob || !f) return null
       const base = get().fileName.replace(/\.[^.]+$/, '') || 'track'
-      return new File([wavBlob], `${base} (KOLAB master).wav`, { type: 'audio/wav' })
+      const fmt = exportFormat(f)
+      return new File([fileBlob], `${base} (KOLAB master).${fmt.ext}`, { type: fmt.mime })
     },
 
     dispose() {

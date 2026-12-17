@@ -4,6 +4,7 @@ import { useStudio, type StudioReport } from '../../stores/studioStore'
 import { studioEq, type PresetId } from '../../studio/master'
 import type { WaveformData } from '../../audio/analysis/waveform'
 import { formatTime } from '../../dj/mixMath'
+import { EXPORT_FORMATS, LOSSY_CEILING_DB, exportFormat, exportRate } from '../../studio/exportFormat'
 import { useT } from '../useT'
 
 const PRESET_IDS: PresetId[] = ['streaming', 'club', 'radio', 'podcast']
@@ -132,6 +133,51 @@ function TrackFacts() {
   )
 }
 
+/** File format of the master: WAV, FLAC (lossless, smaller) or MP3, with the advice a mastering engineer would give. */
+function FormatPicker() {
+  const t = useT()
+  const format = useStudio((st) => st.format)
+  const setFormat = useStudio((st) => st.setFormat)
+  const ceiling = useStudio((st) => st.settings.ceilingDb)
+  const update = useStudio((st) => st.update)
+  const rate = useStudio((st) => st.sampleRate)
+  const encoding = useStudio((st) => st.encoding)
+  const lossyPeak = useStudio((st) => st.lossyPeakDb)
+  const fileFormat = useStudio((st) => st.fileFormat)
+  const fmt = exportFormat(format)
+  const kinds = ['wav', 'flac', 'mp3'] as const
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-testid="format-picker">
+      <div className="label">{t.stFormat}</div>
+      {kinds.map((kind) => (
+        <div key={kind} className="flex flex-wrap items-center gap-1">
+          <span className="w-12 text-xs font-bold text-muted">{kind.toUpperCase()}</span>
+          {EXPORT_FORMATS.filter((f) => f.kind === kind).map((f) => (
+            <button key={f.id} className={`btn ${format === f.id ? 'btn-on' : ''}`} disabled={encoding} onClick={() => setFormat(f.id)} data-testid={`format-${f.id}`}>
+              {f.detail}
+            </button>
+          ))}
+        </div>
+      ))}
+      <p className="text-[11px] text-muted">
+        {fmt.kind === 'flac' ? t.stFlacNote : fmt.kind === 'mp3' ? t.stMp3Note : t.stWavNote}
+        {fmt.kind === 'mp3' && rate > 48000 && ` ${t.stMp3Rate.replace('{rate}', (exportRate(format, rate) / 1000).toFixed(1))}`}
+      </p>
+      {fmt.lossy && ceiling > LOSSY_CEILING_DB && (
+        <p className="flex flex-wrap items-center gap-2 text-[11px] text-[#FFB020]" data-testid="mp3-ceiling-hint">
+          {t.stMp3Ceiling}
+          <button className="btn" onClick={() => update({ ceilingDb: LOSSY_CEILING_DB })} data-testid="mp3-ceiling-fix">{t.stSetCeiling}</button>
+        </p>
+      )}
+      {fileFormat && exportFormat(fileFormat).lossy && lossyPeak !== null && (
+        <p className={`text-[11px] ${lossyPeak > -0.1 ? 'text-pink' : 'text-[#22E39A]'}`} data-testid="lossy-peak">
+          {t.stLossyPeak}: {lossyPeak.toFixed(1)} dBTP{lossyPeak > -0.1 ? ` · ${t.stOverZero}` : ''}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function StudioView() {
   const t = useT()
   const s = useStudio()
@@ -198,10 +244,16 @@ export function StudioView() {
         </div>
         {s.error && <p className="text-xs text-pink" data-testid="studio-error">{s.error === 'decode' ? t.stDecodeError : s.error === 'too-long' ? t.stTooLong : `${t.errorPrefix}: ${s.error}`}</p>}
         {s.report && <Report r={s.report} />}
-        {s.wavUrl && (
+        {s.fileUrl && s.fileFormat && (
           <div className="flex flex-wrap items-center gap-2">
-            <a className="btn btn-on" href={s.wavUrl} download={s.masterFile()?.name} data-testid="studio-download">⬇ {t.stDownload} WAV {s.bits === 32 ? '32f' : s.bits}-bit</a>
-            <button className="btn" onClick={() => void saveToCabinet()} data-testid="studio-save">{t.stSaveCabinet}</button>
+            {s.encoding ? (
+              <span className="btn btn-on opacity-70" data-testid="studio-encoding">{t.stEncoding} {Math.round(s.progress * 100)}%</span>
+            ) : (
+              <a className="btn btn-on" href={s.fileUrl} download={s.masterFile()?.name} data-testid="studio-download">
+                ⬇ {t.stDownload} {exportFormat(s.fileFormat).kind.toUpperCase()} {exportFormat(s.fileFormat).detail} · {(s.fileSize / 1e6).toFixed(1)} MB
+              </a>
+            )}
+            <button className="btn" disabled={s.encoding} onClick={() => void saveToCabinet()} data-testid="studio-save">{t.stSaveCabinet}</button>
             {saved === 'ok' && <span className="text-xs text-[#22E39A]">{t.stSaved}</span>}
             {saved === 'no' && <span className="text-xs text-pink">{t.stSaveNeedsResident}</span>}
           </div>
@@ -257,14 +309,7 @@ export function StudioView() {
           }} />
           {t.stTrim}
         </label>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted">{t.stFormat}</span>
-          {([16, 24, 32] as const).map((b) => (
-            <button key={b} className={`btn ${s.bits === b ? 'btn-on' : ''}`} onClick={() => s.setBits(b)}>
-              {b === 32 ? '32 float' : `${b} bit`}
-            </button>
-          ))}
-        </div>
+        <FormatPicker />
         <button className="btn btn-pink h-11 text-sm" disabled={!s.origWave || s.busy} onClick={() => void s.render()} data-testid="studio-render">
           {s.busy && s.origWave ? `${t.stRendering} ${Math.round(s.progress * 100)}%` : `⚙ ${t.stRender}`}
         </button>

@@ -12,9 +12,10 @@ Professional two-deck DJ console in the browser (part of KOLAB OnePlatform).
 - Library (session), drag and drop, mix recording to a file. RU/EN UI.
 
 ## KOLAB Studio (mastering tab)
-- Loudness metering (LUFS, LRA, true peak), mastering chain (EQ, compressor, width, limiter, fades), presets, A/B, WAV 16/24/32.
+- Loudness metering (LUFS, LRA, true peak), mastering chain (EQ, compressor, width, limiter, fades), presets, A/B.
+- Export: WAV 16/24/32f, FLAC 16/24 (own lossless encoder, `src/studio/flac.ts`, verified bit-exact against ffmpeg and Chromium), MP3 320/256/192 CBR (LAME through `@breezystack/lamejs`, LGPL-3.0, loaded only in the studio worker; hi-res masters are resampled to 48/44.1 kHz). Switching format re-encodes the finished master without mastering again; for MP3 the studio suggests a −1 dBTP ceiling and measures the MP3's true peak after decoding.
 - Tempo and key of the loaded track (`src/audio/analysis/key.ts`: chromagram + Krumhansl–Kessler profiles; drums-only audio gets no key). Uploads to the cabinet store the Camelot key in `tracks.musical_key`.
-- Next: MP3/FLAC export, multiband compressor and finer EQ, batch processing, stem separation.
+- Next: multiband compressor and finer EQ, batch processing, stem separation.
 
 ## Commands
 ```bash
