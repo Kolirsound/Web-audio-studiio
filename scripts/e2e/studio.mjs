@@ -95,6 +95,54 @@ try {
   check(size.riff === 'RIFF' && size.bits === 24 && size.size > 44100 * 6 * 6, `24-bit WAV ready to download (${(size.size / 1e6).toFixed(1)} MB)`)
   check(size.name === 'KOLIR - Studio Test (KOLAB master).wav', 'download keeps the track name')
 
+  // The same master as FLAC: re-encoded without mastering again, decoded by Chromium, identical samples.
+  const wavSamples = await page.evaluate(async () => {
+    const a = document.querySelector('[data-testid=studio-download]')
+    const buf = await (await fetch(a.href)).arrayBuffer()
+    const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(buf)
+    window.__wavL = audio.getChannelData(0).slice()
+    return audio.length
+  })
+  await page.getByTestId('format-flac24').click()
+  await page.waitForFunction(() => document.querySelector('[data-testid=studio-download]')?.textContent.includes('FLAC'), null, { timeout: 30000 })
+  const flac = await page.evaluate(async () => {
+    const a = document.querySelector('[data-testid=studio-download]')
+    const blob = await (await fetch(a.href)).blob()
+    const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer())
+    const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await blob.arrayBuffer())
+    const l = audio.getChannelData(0)
+    let maxDiff = 0
+    for (let i = 0; i < l.length; i++) maxDiff = Math.max(maxDiff, Math.abs(l[i] - window.__wavL[i]))
+    return { magic: String.fromCharCode(...head), size: blob.size, length: audio.length, maxDiff, name: a.getAttribute('download') }
+  })
+  check(flac.magic === 'fLaC' && flac.name.endsWith('(KOLAB master).flac'), `FLAC file ready (${(flac.size / 1e6).toFixed(1)} MB vs WAV ${(size.size / 1e6).toFixed(1)} MB)`)
+  check(flac.size < size.size * 0.8, 'FLAC is smaller than WAV')
+  check(flac.length === wavSamples && flac.maxDiff === 0, `Chromium decodes the FLAC to exactly the WAV samples (max diff ${flac.maxDiff})`)
+
+  // MP3: the studio asks for headroom, the master is redone at −1 dBTP, the MP3's own peak is measured.
+  await page.getByTestId('format-mp3_320').click()
+  await page.getByTestId('mp3-ceiling-hint').waitFor({ timeout: 5000 })
+  check(true, 'MP3 at a −0.3 dBTP ceiling: the studio suggests −1 dBTP')
+  await page.getByTestId('mp3-ceiling-fix').click()
+  check((await page.getByTestId('mp3-ceiling-hint').count()) === 0, 'one click sets the ceiling to −1 dBTP')
+  await page.getByTestId('studio-render').click()
+  await page.waitForFunction(() => document.querySelector('[data-testid=studio-download]')?.textContent.includes('MP3'), null, { timeout: 90000 })
+  const mp3 = await page.evaluate(async () => {
+    const a = document.querySelector('[data-testid=studio-download]')
+    const blob = await (await fetch(a.href)).blob()
+    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer())
+    const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await blob.arrayBuffer())
+    return { sync: head[0] === 0xff && (head[1] & 0xe0) === 0xe0, size: blob.size, duration: audio.duration, name: a.getAttribute('download'), label: a.textContent }
+  })
+  check(mp3.sync && mp3.name.endsWith('(KOLAB master).mp3') && mp3.label.includes('320'), `MP3 320 kbps ready (${(mp3.size / 1e6).toFixed(2)} MB)`)
+  check(Math.abs(mp3.duration - 20) < 0.2, `MP3 decodes in Chromium, ${mp3.duration.toFixed(2)} s`)
+  await page.getByTestId('lossy-peak').waitFor({ timeout: 20000 })
+  const lossyPeak = parseFloat((await page.getByTestId('lossy-peak').textContent()).split(':')[1])
+  check(lossyPeak < -0.1, `MP3 true peak after decoding is measured: ${lossyPeak} dBTP`)
+  await page.screenshot({ path: join(OUT, 'studio-mp3-1500.png'), fullPage: true })
+  await page.getByTestId('format-wav24').click()
+  await page.waitForFunction(() => document.querySelector('[data-testid=studio-download]')?.textContent.includes('WAV'), null, { timeout: 30000 })
+
   await page.getByTestId('studio-play').click()
   await page.waitForTimeout(300)
   await page.getByTestId('ab-a').click()
