@@ -271,6 +271,7 @@ function TracksCard({ canUpload }: { canUpload: boolean }) {
               <div className="truncate text-xs text-muted">{tr.artist || '—'}</div>
             </div>
             <span className="ml-auto text-xs tabular-nums text-muted sm:ml-0">{tr.bpm ? Number(tr.bpm).toFixed(1) : '—'}</span>
+            {tr.musical_key && <span className="text-xs font-bold tabular-nums text-cyan" data-testid="cloud-track-key">{tr.musical_key}</span>}
             <span className="text-xs tabular-nums text-muted">{tr.duration_sec ? formatTime(Number(tr.duration_sec)) : ''}</span>
             <button className={`btn ${tr.is_public ? 'btn-on' : ''}`} onClick={() => void c.setTrackPublic(tr.id, !tr.is_public).catch(() => {})}>
               {tr.is_public ? t.public : t.private}

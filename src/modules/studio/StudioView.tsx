@@ -97,6 +97,41 @@ function Report({ r }: { r: StudioReport }) {
   )
 }
 
+/** Tempo and key of the loaded track, for DJs: Camelot code first, classic name next to it. */
+function TrackFacts() {
+  const t = useT()
+  const analyzing = useStudio((st) => st.analyzing)
+  const a = useStudio((st) => st.analysis)
+  const chip = 'flex items-baseline gap-1.5 rounded-lg border border-line bg-panel2 px-2.5 py-1'
+  if (analyzing || !a) {
+    return (
+      <div className="flex flex-wrap gap-2 text-xs text-muted" data-testid="studio-facts">
+        <span className={chip}>{analyzing ? t.analyzing : '—'}</span>
+      </div>
+    )
+  }
+  const unsure = a.key !== null && a.key.confidence < 0.25
+  return (
+    <div className="flex flex-wrap gap-2 text-xs" data-testid="studio-facts">
+      <span className={chip}>
+        <span className="text-muted">{t.bpm}</span>
+        <b className="text-sm tabular-nums text-cyan" data-testid="studio-bpm">{a.bpm > 0 ? a.bpm.toFixed(1) : '—'}</b>
+      </span>
+      <span className={chip} title={unsure ? t.keyUnsure : undefined}>
+        <span className="text-muted">{t.musicalKey}</span>
+        {a.key ? (
+          <>
+            <b className="text-sm tabular-nums text-cyan" data-testid="studio-key">{unsure ? '≈ ' : ''}{a.key.camelot}</b>
+            <span className="font-bold" data-testid="studio-key-name">{a.key.name}</span>
+          </>
+        ) : (
+          <span className="text-muted" data-testid="studio-key">{t.noKey}</span>
+        )}
+      </span>
+    </div>
+  )
+}
+
 export function StudioView() {
   const t = useT()
   const s = useStudio()
@@ -148,6 +183,7 @@ export function StudioView() {
             {s.fileName} <span className="font-normal text-muted">· {formatTime(s.duration)} · {(s.sampleRate / 1000).toFixed(1)} kHz</span>
           </div>
         )}
+        {s.fileName && <TrackFacts />}
         <Wave data={s.origWave} color="#7B8BB5" label={`A · ${t.stOriginal}`} active={s.side === 'orig'} onClick={() => s.setSide('orig')} testid="wave-orig" />
         <Wave data={s.masterWave} color="#00F0FF" label={`B · ${t.stMaster}`} active={s.side === 'master'} onClick={() => s.setSide('master')} testid="wave-master" />
         <div className="flex flex-wrap items-center gap-2">

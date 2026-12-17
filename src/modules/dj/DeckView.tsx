@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getDeck, useDj, type DeckId } from '../../stores/djStore'
 import { formatTime } from '../../dj/mixMath'
+import { camelotCompatible } from '../../audio/analysis/key'
 import { useT } from '../useT'
 import { DetailWave, OverviewWave } from './Waveform'
 
@@ -54,23 +55,26 @@ export function DeckView({ deck }: { deck: DeckId }) {
         else if (id) void a.loadTrack(deck, Number(id))
       }}
     >
-      <header className="flex items-center gap-2">
+      <header className="flex flex-wrap items-center gap-2">
         <span className={`text-2xl font-black ${accent}`}>{deck}</span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[9rem] flex-1">
           <div className="truncate text-sm font-bold" data-testid={`deck-${deck}-title`}>
             {s.title || t.dropHere}
           </div>
           <Clock deck={deck} />
         </div>
+        <div className="ml-auto flex items-center gap-3">
         <div className="text-right">
           <div className={`text-xl font-black tabular-nums ${accent}`} data-testid={`deck-${deck}-bpm`}>
             {s.analyzing ? '…' : effBpm > 0 ? effBpm.toFixed(2) : '—'}
           </div>
           <div className="label">{t.bpm}</div>
         </div>
+        <KeyBadge deck={deck} />
         <button className="btn" onClick={() => fileRef.current?.click()}>
           {t.loadTrack}
         </button>
+        </div>
         <input
           ref={fileRef}
           type="file"
@@ -187,5 +191,24 @@ export function DeckView({ deck }: { deck: DeckId }) {
         </div>
       </div>
     </section>
+  )
+}
+
+/** The deck's key in Camelot notation; green when it mixes harmonically with the other loaded deck. */
+function KeyBadge({ deck }: { deck: DeckId }) {
+  const t = useT()
+  const key = useDj((st) => st.decks[deck].key)
+  const name = useDj((st) => st.decks[deck].keyName)
+  const analyzing = useDj((st) => st.decks[deck].analyzing)
+  const other = useDj((st) => st.decks[deck === 'A' ? 'B' : 'A'].key)
+  const match = key && other ? camelotCompatible(key, other) : null
+  const color = match === null ? 'text-[#B5C0DC]' : match ? 'text-[#22E39A]' : 'text-[#FFB020]'
+  return (
+    <div className="text-right" title={match === null ? name : match ? t.keyMatch : t.keyClash}>
+      <div className={`text-xl font-black tabular-nums ${color}`} data-testid={`deck-${deck}-key`}>
+        {analyzing ? '…' : key || '—'}
+      </div>
+      <div className="label">{t.musicalKey}</div>
+    </div>
   )
 }

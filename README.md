@@ -6,10 +6,15 @@ Professional two-deck DJ console in the browser (part of KOLAB OnePlatform).
 
 ## Phase 1 (this branch)
 - Two decks: waveform overview and zoomed detail with beat grid, CDJ-style CUE, 4 hot cues, beat loops 1–16, tempo ±8/16/50, pitch bend, SYNC (tempo + phase).
-- BPM and waveform analysis in a Web Worker.
+- BPM, musical key (classic + Camelot, harmonic-match hint between decks) and waveform analysis in a Web Worker.
 - Mixer: trim, 3-band EQ with kill, filter, channel faders and meters, crossfader (smooth/sharp curve).
 - Master: KOLIR PRO EQ (10 parametric bands, presets, auto-gain, A/B) and a look-ahead limiter in an AudioWorklet.
 - Library (session), drag and drop, mix recording to a file. RU/EN UI.
+
+## KOLAB Studio (mastering tab)
+- Loudness metering (LUFS, LRA, true peak), mastering chain (EQ, compressor, width, limiter, fades), presets, A/B, WAV 16/24/32.
+- Tempo and key of the loaded track (`src/audio/analysis/key.ts`: chromagram + Krumhansl–Kessler profiles; drums-only audio gets no key). Uploads to the cabinet store the Camelot key in `tracks.musical_key`.
+- Next: MP3/FLAC export, multiband compressor and finer EQ, batch processing, stem separation.
 
 ## Commands
 ```bash

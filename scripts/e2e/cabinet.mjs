@@ -144,6 +144,7 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-testid=tracks]')?.textContent.includes('Test Tone'), null, { timeout: 15000 })
   check(db.tracks[0]?.artist === 'Kolir' && db.tracks[0]?.title === 'Test Tone' && db.tracks[0]?.duration_sec > 0.9, 'track uploaded with artist, title and length')
   check(db.tracks[0].audio_path.startsWith(`${UID}/tracks/`), 'file stored in the owner folder')
+  check('musical_key' in db.tracks[0], `key analysed on upload (${db.tracks[0].musical_key ?? 'none: a bare test tone'})`)
 
   step('agent keys')
   page.on('dialog', (d) => d.accept())
