@@ -22,6 +22,8 @@ export interface CloudTrack {
   title: string
   artist: string
   bpm: number | null
+  /** Camelot (8A) or classic (Am); null when unknown. */
+  musical_key?: string | null
   duration_sec: number | null
   audio_path: string
   is_public: boolean
@@ -78,12 +80,12 @@ export class CabinetApi {
     return check(await this.db.from('tracks').select('*').eq('owner_id', userId).order('created_at', { ascending: false })) as CloudTrack[]
   }
 
-  async uploadTrack(userId: string, file: File, meta: { title: string; artist: string; bpm: number | null; duration: number | null }): Promise<CloudTrack> {
+  async uploadTrack(userId: string, file: File, meta: { title: string; artist: string; bpm: number | null; musicalKey?: string | null; duration: number | null }): Promise<CloudTrack> {
     const path = storagePath(userId, 'tracks', file.name, rand())
     check(await this.db.storage.from('audio').upload(path, file, { contentType: file.type || undefined }))
     const r = await this.db
       .from('tracks')
-      .insert({ owner_id: userId, title: meta.title || file.name, artist: meta.artist, bpm: meta.bpm, duration_sec: meta.duration, audio_path: path })
+      .insert({ owner_id: userId, title: meta.title || file.name, artist: meta.artist, bpm: meta.bpm, musical_key: meta.musicalKey ?? null, duration_sec: meta.duration, audio_path: path })
       .select('*')
       .single()
     if (r.error) await this.db.storage.from('audio').remove([path])

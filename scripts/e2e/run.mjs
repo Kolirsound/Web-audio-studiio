@@ -12,8 +12,8 @@ const { chromium } = require('playwright')
 const OUT = process.argv[2] || join(tmpdir(), 'kolab-e2e')
 mkdirSync(OUT, { recursive: true })
 
-/** Original synthetic 4/4 kick + hat loop at a given BPM (16-bit stereo WAV). */
-function makeWav(bpm, seconds, path) {
+/** Original synthetic 4/4 kick + hat loop at a given BPM over a sustained chord (16-bit stereo WAV). */
+function makeWav(bpm, seconds, path, chord = [220]) {
   const sr = 44100, n = sr * seconds
   const data = new Int16Array(n * 2)
   const beat = 60 / bpm
@@ -23,7 +23,8 @@ function makeWav(bpm, seconds, path) {
     const kick = tb < 0.25 ? Math.sin(2 * Math.PI * (50 + 120 * Math.exp(-tb * 30)) * tb) * Math.exp(-tb * 12) : 0
     const th = (t + beat / 2) % beat
     const hat = th < 0.04 ? (Math.random() * 2 - 1) * Math.exp(-th * 90) * 0.3 : 0
-    const pad = Math.sin(2 * Math.PI * 220 * t) * 0.05
+    let pad = 0
+    for (const f of chord) for (let h = 1; h <= 4; h++) pad += Math.sin(2 * Math.PI * f * h * t) * 0.03 / h
     const v = Math.max(-1, Math.min(1, kick * 0.8 + hat + pad))
     data[i * 2] = data[i * 2 + 1] = v * 32767
   }
@@ -38,8 +39,9 @@ function makeWav(bpm, seconds, path) {
 
 const trackA = join(OUT, 'kolab-test-128.wav')
 const trackB = join(OUT, 'kolab-test-124.wav')
-makeWav(128, 20, trackA)
-makeWav(124, 20, trackB)
+// A minor (A C E over A) and C major (C E G over C): relative keys, 8A and 8B on the Camelot wheel.
+makeWav(128, 20, trackA, [110, 220, 261.63, 329.63])
+makeWav(124, 20, trackB, [130.81, 261.63, 329.63, 392])
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { stdio: ['ignore', 'ignore', 'inherit'], detached: true })
 const URL = 'http://127.0.0.1:4173/'
@@ -82,6 +84,11 @@ try {
   await page.waitForFunction(() => /^\d/.test(document.querySelector('[data-testid=deck-B-bpm]')?.textContent || ''), null, { timeout: 20000 })
   const bpmB = parseFloat(await page.getByTestId('deck-B-bpm').textContent())
   check(Math.abs(bpmB - 124) < 0.6, `deck B BPM detected ${bpmB} ≈ 124`)
+  await page.waitForFunction(() => /\d[AB]/.test(document.querySelector('[data-testid=deck-B-key]')?.textContent || ''), null, { timeout: 5000 })
+  const keyA = await page.getByTestId('deck-A-key').textContent()
+  const keyB = await page.getByTestId('deck-B-key').textContent()
+  check(keyA === '8A' && keyB === '8B', `keys detected: A ${keyA} (Am), B ${keyB} (C)`)
+  check(await page.evaluate(() => document.querySelector('[data-testid=deck-A-key]').className.includes('22E39A')), 'relative keys shown as a harmonic match')
 
   await page.getByTestId('deck-A-play').click()
   await page.waitForTimeout(600)

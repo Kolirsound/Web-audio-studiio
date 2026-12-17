@@ -5,6 +5,7 @@ import { AudioEngine } from '../audio/engine'
 import { Deck } from '../audio/deck'
 import type { WaveformData } from '../audio/analysis/waveform'
 import type { BeatInfo } from '../audio/analysis/bpm'
+import type { KeyInfo } from '../audio/analysis/key'
 import AnalyzeWorker from '../audio/analysis/analyze.worker.ts?worker'
 import { beatLoop, crossfaderGains, phaseAlignedPosition, syncRate, tempoToRate, type CrossfaderCurve } from '../dj/mixMath'
 import { flat, PRESETS, sanitize, type ProEqSettings } from '../audio/proEq'
@@ -18,6 +19,8 @@ export interface LibraryTrack {
   file: File
   duration?: number
   bpm?: number
+  /** Camelot code, e.g. 8A. */
+  key?: string
 }
 
 export interface DeckState {
@@ -25,6 +28,9 @@ export interface DeckState {
   title: string
   duration: number
   bpm: number
+  /** Camelot code (8A) and classic name (Am); empty until analysed or when the track has no clear key. */
+  key: string
+  keyName: string
   firstBeat: number
   tempo: number // %
   tempoRange: 8 | 16 | 50
@@ -47,6 +53,8 @@ const emptyDeck = (): DeckState => ({
   title: '',
   duration: 0,
   bpm: 0,
+  key: '',
+  keyName: '',
   firstBeat: 0,
   tempo: 0,
   tempoRange: 8,
@@ -110,7 +118,7 @@ let engine: AudioEngine | null = null
 const decks: Partial<Record<DeckId, Deck>> = {}
 let worker: Worker | null = null
 let jobId = 0
-const pending = new Map<number, (r: { beats: BeatInfo; overview: WaveformData; detail: WaveformData }) => void>()
+const pending = new Map<number, (r: { beats: BeatInfo; key: KeyInfo | null; overview: WaveformData; detail: WaveformData }) => void>()
 let nextTrackId = 1
 
 export const getEngine = () => engine
@@ -128,18 +136,18 @@ function analyze(buffer: AudioBuffer) {
   const id = ++jobId
   // Копии каналов передаются воркеру без копирования (transfer)
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c).slice())
-  return new Promise<{ beats: BeatInfo; overview: WaveformData; detail: WaveformData }>((resolve) => {
+  return new Promise<{ beats: BeatInfo; key: KeyInfo | null; overview: WaveformData; detail: WaveformData }>((resolve) => {
     pending.set(id, resolve)
     worker!.postMessage({ id, channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer))
   })
 }
 
-/** BPM and length of a file without touching the decks (used for cloud uploads). */
-export async function analyzeFile(file: Blob): Promise<{ bpm: number | null; duration: number }> {
+/** BPM, key (Camelot) and length of a file without touching the decks (used for cloud uploads). */
+export async function analyzeFile(file: Blob): Promise<{ bpm: number | null; key: string | null; duration: number }> {
   const ctx = new OfflineAudioContext(1, 1, 44100)
   const buffer = await ctx.decodeAudioData(await file.arrayBuffer())
   const r = await analyze(buffer)
-  return { bpm: r.beats.bpm > 0 ? Math.round(r.beats.bpm * 100) / 100 : null, duration: buffer.duration }
+  return { bpm: r.beats.bpm > 0 ? Math.round(r.beats.bpm * 100) / 100 : null, key: r.key?.camelot ?? null, duration: buffer.duration }
 }
 
 const loadSavedEq = (): ProEqSettings => {
@@ -231,8 +239,8 @@ export const useDj = create<DjState>((set, get) => {
         d.setRate(1)
         patchDeck(id, { duration: buffer.duration })
         const r = await analyze(buffer)
-        patchDeck(id, { bpm: r.beats.bpm, firstBeat: r.beats.firstBeat, overview: r.overview, detail: r.detail, analyzing: false })
-        set((s) => ({ library: s.library.map((t) => (t.id === trackId ? { ...t, duration: buffer.duration, bpm: r.beats.bpm } : t)) }))
+        patchDeck(id, { bpm: r.beats.bpm, key: r.key?.camelot ?? '', keyName: r.key?.name ?? '', firstBeat: r.beats.firstBeat, overview: r.overview, detail: r.detail, analyzing: false })
+        set((s) => ({ library: s.library.map((t) => (t.id === trackId ? { ...t, duration: buffer.duration, bpm: r.beats.bpm, key: r.key?.camelot } : t)) }))
       } catch (e) {
         patchDeck(id, { analyzing: false, title: `${track.name} — ошибка: ${String(e)}` })
       }

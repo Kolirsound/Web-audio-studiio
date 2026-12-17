@@ -3,9 +3,11 @@
 import { master, type MasterSettings } from './master'
 import { encodeWav, type WavFormat } from './wav'
 import { computeWaveform } from '../audio/analysis/waveform'
-import { mixToMono } from '../audio/analysis/bpm'
+import { detectBeats, mixToMono } from '../audio/analysis/bpm'
+import { detectKey } from '../audio/analysis/key'
 
 export interface StudioRequest {
+  kind?: 'master'
   id: number
   channels: Float32Array[]
   sampleRate: number
@@ -13,9 +15,28 @@ export interface StudioRequest {
   bits: WavFormat
 }
 
+/** Tempo and key of the loaded track, computed while the user sets up the master. */
+export interface AnalyzeRequest {
+  kind: 'analyze'
+  id: number
+  channels: Float32Array[]
+  sampleRate: number
+}
+
 const post = (msg: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(msg, transfer)
 
-self.onmessage = (ev: MessageEvent<StudioRequest>) => {
+self.onmessage = (ev: MessageEvent<StudioRequest | AnalyzeRequest>) => {
+  if (ev.data.kind === 'analyze') {
+    const { id, channels, sampleRate } = ev.data
+    try {
+      const mono = mixToMono(channels)
+      const beats = detectBeats(mono, sampleRate)
+      post({ id, analysis: { bpm: beats.bpm, bpmConfidence: beats.confidence, key: detectKey(mono, sampleRate) } })
+    } catch (e) {
+      post({ id, error: e instanceof Error ? e.message : String(e) })
+    }
+    return
+  }
   const { id, channels, sampleRate, settings, bits } = ev.data
   try {
     const res = master(channels, sampleRate, settings, (p) => post({ id, progress: p }))

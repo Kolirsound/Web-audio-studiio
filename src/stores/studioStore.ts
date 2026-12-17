@@ -8,6 +8,7 @@ import type { WavFormat } from '../studio/wav'
 import { decodeRate, sniffSampleRate } from '../studio/sniff'
 import { computeWaveform, type WaveformData } from '../audio/analysis/waveform'
 import { mixToMono } from '../audio/analysis/bpm'
+import type { KeyInfo } from '../audio/analysis/key'
 
 export const MAX_STUDIO_SECONDS = 20 * 60
 
@@ -23,11 +24,22 @@ export interface StudioReport {
 
 type Side = 'orig' | 'master'
 
+export interface TrackAnalysis {
+  /** 0 when the track has no steady beat. */
+  bpm: number
+  bpmConfidence: number
+  /** null when the track has no clear key (drums only, speech, noise). */
+  key: KeyInfo | null
+}
+
 interface StudioState {
   fileName: string
   sampleRate: number
   duration: number
   origWave: WaveformData | null
+  /** Tempo and key of the loaded track; null while analysing. */
+  analysis: TrackAnalysis | null
+  analyzing: boolean
   masterWave: WaveformData | null
   preset: PresetId
   settings: MasterSettings
@@ -56,7 +68,9 @@ let orig: Float32Array[] | null = null
 let mastered: Float32Array[] | null = null
 let wavBlob: Blob | null = null
 let worker: Worker | null = null
+let analyzer: Worker | null = null
 let jobId = 0
+let analyzeId = 0
 
 // Preview: one AudioContext, created on the first Play (a user gesture).
 let ctx: AudioContext | null = null
@@ -103,6 +117,19 @@ export const useStudio = create<StudioState>((set, get) => {
     offset = from
     set({ playing: true, side })
   }
+  // Analysis runs in its own worker, so it never waits for (or delays) a render.
+  const analyzeTrack = (chs: Float32Array[], sampleRate: number) => {
+    const id = ++analyzeId
+    if (!analyzer) analyzer = new StudioWorker()
+    set({ analyzing: true, analysis: null })
+    analyzer.onmessage = (ev) => {
+      const m = ev.data
+      if (m.id !== id) return
+      set({ analyzing: false, analysis: m.analysis ?? null })
+    }
+    const copies = chs.map((c) => c.slice())
+    analyzer.postMessage({ kind: 'analyze', id, channels: copies, sampleRate }, copies.map((c) => c.buffer))
+  }
   const clearResult = () => {
     mastered = null
     wavBlob = null
@@ -117,6 +144,8 @@ export const useStudio = create<StudioState>((set, get) => {
     sampleRate: 0,
     duration: 0,
     origWave: null,
+    analysis: null,
+    analyzing: false,
     masterWave: null,
     preset: 'streaming',
     settings: clonePreset('streaming'),
@@ -132,7 +161,7 @@ export const useStudio = create<StudioState>((set, get) => {
     async load(file) {
       get().stop()
       clearResult()
-      set({ busy: true, error: null, fileName: file.name, origWave: null })
+      set({ busy: true, error: null, fileName: file.name, origWave: null, analysis: null, analyzing: false })
       try {
         const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer())
         const rate = decodeRate(sniffSampleRate(head))
@@ -142,6 +171,7 @@ export const useStudio = create<StudioState>((set, get) => {
         orig = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i).slice())
         buffers = {}
         set({ sampleRate: audio.sampleRate, duration: audio.duration, origWave: computeWaveform(mixToMono(orig), audio.sampleRate, 1200) })
+        analyzeTrack(orig, audio.sampleRate)
       } catch (e) {
         orig = null
         set({ error: e instanceof Error && e.message === 'too-long' ? 'too-long' : 'decode', fileName: '' })
@@ -226,6 +256,11 @@ export const useStudio = create<StudioState>((set, get) => {
       void ctx?.close().catch(() => {})
       ctx = null
       buffers = {}
+      if (analyzer && get().analyzing) {
+        analyzer.terminate()
+        analyzer = null
+        set({ analyzing: false })
+      }
       if (worker && get().busy) {
         // An unfinished render dies with the worker.
         worker.terminate()

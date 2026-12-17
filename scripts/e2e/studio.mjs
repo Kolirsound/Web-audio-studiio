@@ -18,9 +18,9 @@ let ok = 0
 const fail = (m) => { throw new Error(m) }
 const check = (cond, m) => { if (!cond) fail(m); ok++; console.log('  ✓', m) }
 
-// 8 s stereo 44.1 kHz: a quiet four-on-the-floor groove (kick, hats, bass, pad). Original, synthesized.
+// 20 s stereo 44.1 kHz: a quiet four-on-the-floor groove (kick, hats, bass, pad). Original, synthesized.
 function track(path) {
-  const sr = 44100, n = sr * 8, ch = 2
+  const sr = 44100, n = sr * 20, ch = 2
   const buf = Buffer.alloc(44 + n * ch * 2)
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * ch * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12)
   buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(ch, 22); buf.writeUInt32LE(sr, 24)
@@ -69,6 +69,13 @@ try {
   await page.getByTestId('studio-file').setInputFiles(wav)
   await page.waitForFunction(() => document.querySelector('[data-testid=studio-name]')?.textContent.includes('44.1 kHz'), null, { timeout: 15000 })
   check(true, 'track decoded at its native 44.1 kHz')
+
+  await page.getByTestId('studio-bpm').waitFor({ timeout: 20000 })
+  const bpm = parseFloat(await page.getByTestId('studio-bpm').textContent())
+  check(Math.abs(bpm - 124) < 0.5, `tempo detected (${bpm} BPM)`)
+  const key = (await page.getByTestId('studio-key').textContent()).replace('≈', '').trim()
+  const keyName = await page.getByTestId('studio-key-name').textContent()
+  check(key === '11B', `key detected: ${key} ${keyName} (A major pad over an A bass)`)
 
   await page.getByTestId('preset-club').click()
   check((await page.getByTestId('target-lufs').inputValue()) === '-8', 'club preset sets -8 LUFS')

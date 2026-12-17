@@ -49,6 +49,7 @@ export function LibraryPanel() {
             >
               <span className="min-w-0 flex-1 truncate text-sm">{tr.name}</span>
               <span className="text-xs tabular-nums text-muted">{tr.bpm ? `${tr.bpm.toFixed(1)}` : ''}</span>
+              <span className="w-7 text-right text-xs font-bold tabular-nums text-cyan">{tr.key ?? ''}</span>
               <span className="w-10 text-right text-xs tabular-nums text-muted">{tr.duration ? formatTime(tr.duration) : ''}</span>
               <button className="btn px-2 py-1 text-cyan" onClick={() => void loadTrack('A', tr.id)} aria-label={`${tr.name} ${t.toDeck} A`}>A</button>
               <button className="btn px-2 py-1 text-pink" onClick={() => void loadTrack('B', tr.id)} aria-label={`${tr.name} ${t.toDeck} B`}>B</button>

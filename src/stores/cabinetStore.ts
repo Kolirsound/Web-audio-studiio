@@ -179,15 +179,17 @@ export const useCabinet = create<CabinetState>((set, get) => {
         try {
           if (f.size > MAX_AUDIO_BYTES) throw new Error('> 300 MB')
           let bpm: number | null = null
+          let musicalKey: string | null = null
           let duration: number | null = null
           try {
             const a = await analyzeFile(f)
             bpm = a.bpm
+            musicalKey = a.key
             duration = Math.round(a.duration * 100) / 100
           } catch {
             // undecodable in this browser: upload anyway without BPM
           }
-          const t = await api!.uploadTrack(uid(), f, { ...titleFromFileName(f.name), bpm, duration })
+          const t = await api!.uploadTrack(uid(), f, { ...titleFromFileName(f.name), bpm, musicalKey, duration })
           set((s) => ({ tracks: [t, ...s.tracks] }))
           mark(f.name, { done: true })
         } catch (e) {
