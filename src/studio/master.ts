@@ -1,5 +1,5 @@
 // Copyright (c) 2026 KOLAB. All rights reserved.
-// KOLAB Studio mastering chain, offline: trim silence → EQ → compressor → stereo width →
+// KOLAB Studio mastering chain, offline: trim silence → EQ → multiband → compressor → stereo width →
 // loudness normalization → true-peak limiter → fades. Pure TypeScript, runs in a worker. No React here.
 import { design, type Coefs } from '../audio/biquad'
 import { isActive, type EqBand } from '../audio/proEq'
@@ -15,6 +15,26 @@ export interface CompressorSettings {
   kneeDb: number
 }
 
+/** One band of the multiband compressor. */
+export interface MultibandBand {
+  thresholdDb: number
+  ratio: number
+  attackMs: number
+  releaseMs: number
+  /** Make-up gain of the band, dB: also works as a broad EQ move after compression. */
+  gainDb: number
+}
+
+/** Three-band compressor with Linkwitz–Riley crossovers: bands always sum back flat. */
+export interface MultibandSettings {
+  on: boolean
+  /** Low/mid crossover, Hz. */
+  lowHz: number
+  /** Mid/high crossover, Hz. */
+  highHz: number
+  bands: [MultibandBand, MultibandBand, MultibandBand]
+}
+
 export interface MasterSettings {
   /** Integrated loudness target, LUFS. */
   targetLufs: number
@@ -23,6 +43,7 @@ export interface MasterSettings {
   /** Cut silence below -60 dBFS at both ends. */
   trimSilence: boolean
   eq: EqBand[]
+  multiband: MultibandSettings
   comp: CompressorSettings
   /** Stereo width, 0 = mono, 1 = unchanged, up to 1.5. */
   width: number
@@ -35,29 +56,57 @@ export type PresetId = 'streaming' | 'club' | 'radio' | 'podcast'
 
 const band = (type: EqBand['type'], freq: number, gain = 0, q = 0.71, on = true): EqBand => ({ type, freq, gain, q, on })
 
-/** Four musical EQ moves: low cut, low shelf, presence bell, air shelf. */
-export function studioEq(lowCutHz: number, lowDb: number, presenceDb: number, airDb: number): EqBand[] {
-  return [band('highpass', lowCutHz, 0, 0.71, lowCutHz > 20), band('lowshelf', 90, lowDb), band('peaking', 3000, presenceDb, 0.8), band('highshelf', 11000, airDb)]
+/** Number of bands of the studio's parametric EQ. */
+export const EQ_BANDS = 6
+
+/**
+ * The studio EQ: low cut, low shelf, three bells (low-mid, mid, presence) and an air shelf.
+ * Every band can be retuned (type is fixed per slot, as on a console strip).
+ */
+export function studioEq(lowCutHz: number, lowDb: number, presenceDb: number, airDb: number, lowMidDb = 0, midDb = 0): EqBand[] {
+  return [
+    band('highpass', lowCutHz, 0, 0.71, lowCutHz > 20),
+    band('lowshelf', 90, lowDb),
+    band('peaking', 250, lowMidDb, 1),
+    band('peaking', 1000, midDb, 1),
+    band('peaking', 3000, presenceDb, 0.8),
+    band('highshelf', 11000, airDb),
+  ]
 }
+
+const mb = (thresholdDb: number, ratio: number, attackMs: number, releaseMs: number, gainDb = 0): MultibandBand => ({ thresholdDb, ratio, attackMs, releaseMs, gainDb })
+
+/** Off by default; when switched on, a gentle starting point that only tames peaks in each band. */
+export const defaultMultiband = (on = false): MultibandSettings => ({
+  on,
+  lowHz: 120,
+  highHz: 4000,
+  bands: [mb(-20, 2, 30, 200), mb(-18, 1.6, 15, 150), mb(-22, 2, 5, 100)],
+})
 
 export const PRESETS: Record<PresetId, MasterSettings> = {
   streaming: {
     targetLufs: -14, ceilingDb: -1, trimSilence: true, eq: studioEq(25, 0, 0, 0),
+    multiband: defaultMultiband(),
     comp: { on: true, thresholdDb: -18, ratio: 2, attackMs: 20, releaseMs: 200, kneeDb: 6 },
     width: 1, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 100,
   },
   club: {
     targetLufs: -8, ceilingDb: -0.3, trimSilence: true, eq: studioEq(28, 1.5, 0.5, 1),
+    // Club: hold the low end steady (kick and bass), keep the hats from getting harsh when pushed loud.
+    multiband: { ...defaultMultiband(true), bands: [mb(-18, 2.5, 25, 160), mb(-16, 1.5, 15, 150), mb(-22, 2, 5, 90)] },
     comp: { on: true, thresholdDb: -16, ratio: 3, attackMs: 15, releaseMs: 150, kneeDb: 6 },
     width: 1.05, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 60,
   },
   radio: {
     targetLufs: -23, ceilingDb: -1, trimSilence: true, eq: studioEq(40, 0, 1, 0.5),
+    multiband: defaultMultiband(),
     comp: { on: true, thresholdDb: -24, ratio: 2.5, attackMs: 10, releaseMs: 250, kneeDb: 8 },
     width: 1, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 120,
   },
   podcast: {
     targetLufs: -16, ceilingDb: -1, trimSilence: true, eq: studioEq(80, -1, 2, 1),
+    multiband: defaultMultiband(),
     comp: { on: true, thresholdDb: -22, ratio: 3, attackMs: 8, releaseMs: 180, kneeDb: 6 },
     width: 0.8, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 100,
   },
@@ -67,9 +116,22 @@ export const clonePreset = (id: PresetId): MasterSettings => structuredClone(PRE
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(Number.isFinite(v) ? v : lo, lo), hi)
 
+function sanitizeMultiband(m: MultibandSettings | undefined): MultibandSettings {
+  const d = defaultMultiband()
+  if (!m) return d
+  const lowHz = clamp(m.lowHz, 40, 1000)
+  const highHz = clamp(m.highHz, Math.max(lowHz * 2, 800), 12000)
+  const bands = d.bands.map((def, i) => {
+    const b = m.bands?.[i] ?? def
+    return { thresholdDb: clamp(b.thresholdDb, -40, 0), ratio: clamp(b.ratio, 1, 10), attackMs: clamp(b.attackMs, 0.5, 200), releaseMs: clamp(b.releaseMs, 20, 1000), gainDb: clamp(b.gainDb, -12, 12) }
+  }) as MultibandSettings['bands']
+  return { on: !!m.on, lowHz, highHz, bands }
+}
+
 export function sanitizeSettings(s: MasterSettings): MasterSettings {
   return {
     ...s,
+    multiband: sanitizeMultiband(s.multiband),
     targetLufs: clamp(s.targetLufs, -30, -5),
     ceilingDb: clamp(s.ceilingDb, -3, 0),
     eq: s.eq.map((b) => ({ ...b, freq: clamp(b.freq, 20, 20000), gain: clamp(b.gain, -12, 12), q: clamp(b.q, 0.3, 6) })),
@@ -144,6 +206,60 @@ export function compress(chs: Float32Array[], fs: number, c: CompressorSettings)
   return maxGr
 }
 
+const LR_Q = Math.SQRT1_2
+
+/** Second-order allpass with the phase of an LR4 crossover at `freq` (LP + HP of LR4 sum to this). */
+function allpass(freq: number, fs: number): Coefs {
+  const w0 = (2 * Math.PI * Math.min(freq, fs * 0.49)) / fs
+  const alpha = Math.sin(w0) / (2 * LR_Q)
+  const cos = Math.cos(w0)
+  const a0 = 1 + alpha
+  return { b0: (1 - alpha) / a0, b1: (-2 * cos) / a0, b2: (1 + alpha) / a0, a1: (-2 * cos) / a0, a2: (1 - alpha) / a0 }
+}
+
+/** Linkwitz–Riley 4th order (two cascaded Butterworth sections). */
+function lr4(x: Float32Array, type: 'lowpass' | 'highpass', freq: number, fs: number) {
+  const c = design(type, freq, 0, LR_Q, fs)
+  applyBiquad(x, c)
+  applyBiquad(x, c)
+}
+
+/**
+ * Splits planar channels into low / mid / high with LR4 crossovers. The low band also passes the
+ * upper crossover's allpass, so the three bands are phase-aligned and sum to a flat response.
+ */
+export function splitBands(chs: Float32Array[], fs: number, lowHz: number, highHz: number): [Float32Array[], Float32Array[], Float32Array[]] {
+  const low = chs.map((c) => Float32Array.from(c))
+  const rest = chs.map((c) => Float32Array.from(c))
+  for (const c of low) {
+    lr4(c, 'lowpass', lowHz, fs)
+    applyBiquad(c, allpass(highHz, fs))
+  }
+  for (const c of rest) lr4(c, 'highpass', lowHz, fs)
+  const mid = rest.map((c) => Float32Array.from(c))
+  for (const c of mid) lr4(c, 'lowpass', highHz, fs)
+  for (const c of rest) lr4(c, 'highpass', highHz, fs)
+  return [low, mid, rest]
+}
+
+/** Multiband compression in place; returns each band's max gain reduction, dB (positive). */
+export function multibandCompress(chs: Float32Array[], fs: number, m: MultibandSettings): [number, number, number] {
+  if (!m.on || chs.length === 0) return [0, 0, 0]
+  const bands = splitBands(chs, fs, m.lowHz, m.highHz)
+  const gr = bands.map((b, i) => {
+    const s = m.bands[i]
+    const r = compress(b, fs, { on: true, thresholdDb: s.thresholdDb, ratio: s.ratio, attackMs: s.attackMs, releaseMs: s.releaseMs, kneeDb: 6 })
+    if (Math.abs(s.gainDb) > 0.01) applyGain(b, s.gainDb)
+    return r
+  }) as [number, number, number]
+  for (let c = 0; c < chs.length; c++) {
+    const out = chs[c]
+    const [l, mi, h] = [bands[0][c], bands[1][c], bands[2][c]]
+    for (let i = 0; i < out.length; i++) out[i] = l[i] + mi[i] + h[i]
+  }
+  return gr
+}
+
 export function applyWidth(chs: Float32Array[], width: number) {
   if (chs.length < 2 || Math.abs(width - 1) < 1e-6) return
   const [l, r] = chs
@@ -207,6 +323,8 @@ export interface MasterResult {
   /** Total gain applied, dB (staging + final). */
   gainDb: number
   compGrDb: number
+  /** Max gain reduction of the low, mid and high band of the multiband compressor, dB. */
+  mbGrDb: [number, number, number]
   limiterGrDb: number
   passes: number
   /** Loudness ended within 0.5 LU of the target. */
@@ -225,12 +343,13 @@ export function master(input: Float32Array[], fs: number, settings: MasterSettin
   const staged = measure(pre, fs).lufs
   const stageDb = Number.isFinite(staged) ? STAGE_LUFS - staged : 0
   applyGain(pre, stageDb)
+  const mbGrDb = multibandCompress(pre, fs, s.multiband)
   const compGrDb = compress(pre, fs, s.comp)
   applyWidth(pre, s.width)
   progress(0.35)
   const shaped = measure(pre, fs)
   if (!Number.isFinite(shaped.lufs)) {
-    return { channels: pre, before, after: shaped, gainDb: 0, compGrDb, limiterGrDb: 0, passes: 0, reached: false }
+    return { channels: pre, before, after: shaped, gainDb: 0, compGrDb, mbGrDb, limiterGrDb: 0, passes: 0, reached: false }
   }
   // Gain to the target, then limit. Limiting lowers loudness and true peak can overshoot the
   // sample-peak ceiling, so correct both and run again (at most 4 passes).
@@ -264,5 +383,5 @@ export function master(input: Float32Array[], fs: number, settings: MasterSettin
     gainDb = Math.min(gainDb, 36)
   }
   progress(1)
-  return { channels: out, before, after, gainDb: stageDb + gainDb, compGrDb, limiterGrDb, passes, reached: Math.abs(after.lufs - s.targetLufs) <= 0.5 }
+  return { channels: out, before, after, gainDb: stageDb + gainDb, compGrDb, mbGrDb, limiterGrDb, passes, reached: Math.abs(after.lufs - s.targetLufs) <= 0.5 }
 }

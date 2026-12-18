@@ -27,6 +27,8 @@ export interface StudioReport {
   after: LoudnessReport
   gainDb: number
   compGrDb: number
+  /** Low / mid / high gain reduction of the multiband, dB; missing in reports from older versions. */
+  mbGrDb?: [number, number, number]
   limiterGrDb: number
   passes: number
   reached: boolean

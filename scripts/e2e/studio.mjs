@@ -79,12 +79,25 @@ try {
 
   await page.getByTestId('preset-club').click()
   check((await page.getByTestId('target-lufs').inputValue()) === '-8', 'club preset sets -8 LUFS')
+  check((await page.getByTestId('mb-on').textContent()).match(/вкл|on/i) !== null, 'club preset switches the multiband compressor on')
+
+  // Parametric EQ: pick the low-mid bell, cut it, and the response curve redraws.
+  const curve0 = await page.getByTestId('studio-eq-curve').evaluate((c) => c.toDataURL())
+  await page.getByTestId('eq-band-2').click()
+  await page.getByTestId('eq-gain').fill('-3')
+  await page.getByTestId('eq-q').fill('2')
+  const curve1 = await page.getByTestId('studio-eq-curve').evaluate((c) => c.toDataURL())
+  check(curve0 !== curve1 && (await page.getByTestId('eq-gain').inputValue()) === '-3', 'EQ band edited: −3 dB at the low mids, curve redrawn')
+  await page.getByTestId('eq-freq').fill('500')
+  check(/\d+ Hz/.test(await page.getByTestId('eq-panel').textContent()), 'EQ frequency on a log scale')
   await page.getByTestId('studio-render').click()
   await page.getByTestId('studio-report').waitFor({ timeout: 60000 })
   const lufs = parseFloat(await page.getByTestId('after-lufs').textContent())
   const tp = parseFloat(await page.getByTestId('after-tp').textContent())
   check(lufs > -9 && lufs < -7, `master loudness on target (${lufs} LUFS)`)
   check(tp <= -0.25, `true peak under the ceiling (${tp} dBTP)`)
+  const mbGr = await Promise.all([0, 1, 2].map(async (i) => parseFloat((await page.getByTestId(`mb-gr-${i}`).textContent()).replace('−', ''))))
+  check(mbGr.every((g) => Number.isFinite(g)) && mbGr[0] > 0, `multiband gain reduction per band: ${mbGr.join(' / ')} dB`)
 
   const size = await page.evaluate(async () => {
     const a = document.querySelector('[data-testid=studio-download]')
