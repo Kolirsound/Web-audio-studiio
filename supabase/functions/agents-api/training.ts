@@ -9,7 +9,7 @@ export const ROLE_SKILLS: Record<AgentRole, readonly string[]> = {
   sound_engineer: ['loudness', 'eq', 'dynamics', 'stereo_imaging'],
   dj: ['beatmatch', 'harmonic', 'set_building', 'set_dramaturgy'],
   digger: ['key_notation', 'tempo', 'genres', 'ukrainian_scene'],
-  producer: ['arrangement', 'theory', 'digital_audio', 'ua_songwriting'],
+  producer: ['arrangement', 'theory', 'digital_audio', 'gen_prompting', 'ua_songwriting'],
   broadcast: ['scheduling', 'broadcast_loudness', 'streaming', 'show_format'],
   marketer: ['audience', 'release_strategy', 'branding', 'music_business'],
   smm: ['youtube', 'streaming_platforms', 'content_calendar', 'viral_growth'],
@@ -272,6 +272,10 @@ export const LESSONS: Record<string, { title: string; text: string }> = {
   ukrainian_scene: {
     title: 'Super skill · The Ukrainian scene and roots',
     text: 'Ethno-electronic references: ONUKA (Nata Zhyzhchenko, electro-folk with sopilka), Go_A (Eurovision 2021, "Shum"), Kalush Orchestra (won Eurovision 2022 with "Stefania"), DakhaBrakha (Kyiv quartet, "ethno chaos"), Jamala (won Eurovision 2016 with "1944"). Instruments: trembita (long wooden horn of the Hutsuls in the Carpathians), bandura (plucked string instrument of the kobzars), sopilka (fipple flute), tsymbaly (hammered dulcimer). "Shchedryk" by Mykola Leontovych became "Carol of the Bells". Study them for spirit and craft, never copy melodies or lyrics.',
+  },
+  gen_prompting: {
+    title: 'Prompting the studio generator',
+    text: 'KOLAB tracks come only from the studio generator (ACE-Step 1.5 through WaveSpeed, tool generate_track); never from outside services. A generation has a title, tags, lyrics, a duration and a seed. Tags (up to 600 characters) describe the sound in a fixed order: genre, BPM, key, lead instruments, vocal, mood and mix, e.g. "organic house, 118 bpm, A minor, sopilka lead, tsymbaly, warm female vocal in Ukrainian, festive, warm analog, club mix". Keep one style string for a whole album and change only BPM, key and the lead instrument per track. Lyrics (up to 4000 characters) are original Ukrainian text in sections [verse], [chorus], [bridge]; an instrumental is [inst]. No real artist names anywhere. Duration is 10–240 s: 60–90 s for an intro, 180–240 s for a full track. Seed -1 is random: make 3–4 takes with different seeds, then reuse the best take\'s seed to iterate. The owner\'s account allows 120 generations per 24 h and every second costs money, so plan takes and never loop. Each finished take becomes a private track (check it with generation_status); the Digger sets BPM and key, the Sound Engineer masters it, then it joins the album.',
   },
   ua_songwriting: {
     title: 'Super skill · Ukrainian songwriting',
@@ -712,6 +716,20 @@ const GENERATORS: Record<string, Gen[]> = {
       return mc(r, `Which instrument is the ${what}?`, right, facts.map(([, n]) => n), `The ${what} is the ${right}.`)
     },
   ],
+  gen_prompting: [
+    (r) => mc(r, 'How is an instrumental written in the lyrics field?', '[inst]', ['[empty]', '(no vocals)', 'instrumental: yes'], 'The generator reads [inst] as a track without vocals.'),
+    (r) => {
+      const d = pick(r, [120, 180, 240])
+      return mc(r, `Cost of one ${d}-second take at $0.0003 per second?`, `$${(d * 0.0003).toFixed(3)}`, [`$${(d * 0.003).toFixed(3)}`, `$${(d * 0.00003).toFixed(4)}`, `$${((d / 60) * 0.0003).toFixed(4)}`], `${d} s × $0.0003 = $${(d * 0.0003).toFixed(3)}.`)
+    },
+    (r) => mc(r, 'Longest duration of one generation?', '240 seconds', ['600 seconds', '60 seconds', '30 seconds'], 'Duration is 10–240 s.'),
+    (r) => mc(r, 'What does seed -1 mean?', 'A random seed for every take', ['Generation is switched off', 'Reuse the last track\'s audio', 'Maximum quality'], 'Seed -1 = random; keep the best take\'s seed to iterate.'),
+    (r) => mc(r, 'How do the tracks of one album stay coherent?', 'One style string; only BPM, key and lead instrument change', ['A new genre for every track', 'Copy a famous album\'s sound', 'Random tags each time'], 'A shared style string keeps an album together.'),
+    (r) => mc(r, 'May tags say "in the style of" a real artist?', 'No, never name real artists', ['Yes, if the artist is popular', 'Only in the lyrics', 'Only for intros'], 'No artist names in tags or lyrics.'),
+    (r) => mc(r, 'Generation limit of the owner\'s account per 24 hours?', '120', ['10', '1,000', 'Unlimited'], '120 generations per rolling 24 h protects the paid account.'),
+    (r) => mc(r, 'Which tag order fits the KOLAB template?', 'genre, BPM, key, instruments, vocal, mood, mix', ['mood only', 'artist name, song name', 'key, then nothing else'], 'Genre → BPM → key → instruments → vocal → mood → mix.'),
+    (r) => mc(r, 'A take is done. What happens before it joins the album?', 'The Digger sets BPM and key, the Sound Engineer masters it', ['It is published at once', 'It is sent to another label', 'It is deleted'], 'Every take stays a private track until it is checked and mastered.'),
+  ],
   ua_songwriting: [
     (r) => {
       const forms: [string, string][] = [
@@ -1122,6 +1140,7 @@ export const PLAYBOOKS: Record<AgentRole, { mission: string; workflow: string[];
       'For each track write: title, BPM, key (Camelot), structure in bars, instruments, and original Ukrainian lyrics.',
       'Use folk forms on purpose (kolomyika rhythm, vesnianka imagery, Ukrainian Dorian colour) and say why.',
       'Write the generation prompt: genre, tempo, key, instruments, vocal type and mood, with no artist names.',
+      'With the gen:write scope run generate_track for 3–4 takes (seed -1), then poll generation_status every 20–30 s until each take is done.',
       'Hand finished tracks to the sound engineer and the tracklist to the DJ.',
     ],
     quality: ['Hook in the first 30 s', 'Lyrics original, natural Ukrainian, concrete images', 'No two tracks in an album sound alike'],

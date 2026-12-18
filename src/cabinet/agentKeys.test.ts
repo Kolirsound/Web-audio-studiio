@@ -24,6 +24,8 @@ describe('agent keys', () => {
   it('normalizes scopes and names', () => {
     expect(normalizeScopes(['radio:write', 'bogus'], true)).toEqual(['read', 'radio:write'])
     expect(normalizeScopes(['radio:write', 'tracks:write'], false)).toEqual(['read'])
+    expect(normalizeScopes(['gen:write', 'sets:write'], true)).toEqual(['read', 'sets:write'])
+    expect(normalizeScopes(['gen:write', 'sets:write'], true, true)).toEqual(['read', 'sets:write', 'gen:write'])
     expect(cleanKeyName('  My   Claude  ')).toBe('My Claude')
   })
   it('builds connection snippets', () => {

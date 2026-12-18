@@ -1,9 +1,11 @@
 // Copyright (c) 2026 KOLAB. All rights reserved.
 // Agent keys: generated in the browser, only their SHA-256 hash goes to the database. No React here.
 
-export const AGENT_SCOPES = ['read', 'tracks:write', 'sets:write', 'radio:write'] as const
+export const AGENT_SCOPES = ['read', 'tracks:write', 'sets:write', 'radio:write', 'gen:write'] as const
 export type AgentScope = (typeof AGENT_SCOPES)[number]
 export const WRITE_SCOPES: readonly AgentScope[] = ['tracks:write', 'sets:write', 'radio:write']
+/** Scopes that spend the owner's money: only an admin may grant them. */
+export const ADMIN_SCOPES: readonly AgentScope[] = ['gen:write']
 
 export interface AgentKey {
   id: string
@@ -37,10 +39,14 @@ export function cleanKeyName(name: string): string {
   return name.replace(/\s+/g, ' ').trim().slice(0, 60)
 }
 
-/** Read is always included; write scopes only for residents and admins. */
-export function normalizeScopes(picked: readonly string[], canWrite: boolean): AgentScope[] {
+/** Read is always included; write scopes only for residents and admins; generator scopes only for admins. */
+export function normalizeScopes(picked: readonly string[], canWrite: boolean, isAdmin = false): AgentScope[] {
   const set = new Set<AgentScope>(['read'])
-  for (const s of picked) if ((AGENT_SCOPES as readonly string[]).includes(s) && (canWrite || !WRITE_SCOPES.includes(s as AgentScope))) set.add(s as AgentScope)
+  for (const s of picked) {
+    if (!(AGENT_SCOPES as readonly string[]).includes(s)) continue
+    const scope = s as AgentScope
+    if (ADMIN_SCOPES.includes(scope) ? isAdmin : canWrite || !WRITE_SCOPES.includes(scope)) set.add(scope)
+  }
   return AGENT_SCOPES.filter((s) => set.has(s))
 }
 
