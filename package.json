@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worklet.json && tsc --noEmit -p tsconfig.functions.json",
     "test": "vitest run",
     "preview": "vite preview",
-    "e2e": "node scripts/e2e/run.mjs && node scripts/e2e/cabinet.mjs && node scripts/e2e/radio.mjs && node scripts/e2e/studio.mjs"
+    "e2e": "node scripts/e2e/run.mjs && node scripts/e2e/cabinet.mjs && node scripts/e2e/radio.mjs && node scripts/e2e/studio.mjs && node scripts/e2e/agents.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "1.2.6",

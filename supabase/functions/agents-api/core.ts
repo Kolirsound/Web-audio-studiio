@@ -1,6 +1,29 @@
 // Copyright (c) 2026 KOLAB. All rights reserved.
 // KOLAB Agents API core: key auth, scopes, operations, REST routing and an MCP (JSON-RPC) endpoint.
 // Pure TypeScript with an injected Store, so it runs under Deno (edge function) and in vitest alike.
+import {
+  agentProgress,
+  decodeTicket,
+  encodeTicket,
+  examsToday,
+  examXp,
+  grade,
+  isRole,
+  LESSONS,
+  makeExam,
+  passportNo,
+  PASS_SCORE,
+  RANKS,
+  ROLE_SKILLS,
+  ROLE_TITLE,
+  roleHasSkill,
+  TASKS_PER_DAY,
+  tasksToday,
+  TICKET_TTL_MS,
+  XP,
+  type AgentRole,
+  type TrainingEvent,
+} from './training.ts'
 
 export const SCOPES = ['read', 'tracks:write', 'sets:write', 'radio:write'] as const
 export type Scope = (typeof SCOPES)[number]
@@ -55,6 +78,17 @@ export interface ShowRow {
   stream_url: string | null
   status: string
 }
+export interface AgentRow {
+  id: string
+  owner_id: string
+  serial: number
+  name: string
+  role: AgentRole
+  key_id: string | null
+  instructions: string
+  created_at: string
+}
+export type NewEvent = Omit<TrainingEvent, 'id' | 'created_at'> & { owner_id: string }
 export type TrackPatch = Partial<Pick<TrackRow, 'title' | 'artist' | 'bpm' | 'musical_key' | 'is_public'>>
 export type NewSet = Omit<SetRow, 'id' | 'created_at'>
 export type NewShow = Omit<ShowRow, 'id' | 'status'>
@@ -71,6 +105,11 @@ export interface Store {
   insertSet(row: NewSet): Promise<SetRow>
   listShows(fromIso: string, toIso: string): Promise<ShowRow[]>
   insertShow(row: NewShow): Promise<ShowRow>
+  /** The agent passport this key is linked to, if any. */
+  findAgentByKey(keyId: string): Promise<AgentRow | null>
+  /** All training events of one agent, oldest first. */
+  listEvents(agentId: string): Promise<TrainingEvent[]>
+  insertEvent(row: NewEvent): Promise<TrainingEvent>
 }
 
 export interface Ctx {
@@ -370,6 +409,150 @@ export const OPERATIONS: Operation[] = [
   },
 ]
 
+// ---------- training ----------
+
+async function agentOf(ctx: Ctx): Promise<AgentRow> {
+  const agent = await ctx.store.findAgentByKey(ctx.key.id)
+  if (!agent || !isRole(agent.role)) throw new ApiError(409, 'no_passport', 'This key has no agent passport yet. Ask the owner to link it on the KOLAB "Agents" tab.')
+  return agent
+}
+
+function skillOf(agent: AgentRow, input: Input): string {
+  const skill = str(input, 'skill', { required: true, max: 32 })!
+  if (!roleHasSkill(agent.role, skill)) throw new ApiError(400, 'invalid_input', `"skill" must be one of: ${ROLE_SKILLS[agent.role].join(', ')}`)
+  return skill
+}
+
+function passportView(agent: AgentRow, events: TrainingEvent[]) {
+  const p = agentProgress(agent.role, events)
+  const next = p.skills.find((s) => !s.lessonRead) ?? p.skills.find((s) => !s.certified) ?? [...p.skills].sort((a, b) => a.xp - b.xp)[0]
+  const step = !next.lessonRead ? `get_lesson {"skill":"${next.skill}"}` : !next.certified ? `start_exam {"skill":"${next.skill}"}` : `do real work (tags, sets, shows) or retake start_exam {"skill":"${next.skill}"} tomorrow for more XP`
+  return {
+    passport: { no: passportNo(agent.role, agent.serial), name: agent.name, role: agent.role, role_title: ROLE_TITLE[agent.role], issued: agent.created_at.slice(0, 10) },
+    rank: p.rank,
+    rank_level: `${p.level} of ${RANKS.length - 1}`,
+    xp: p.xp,
+    certified: `${p.certified} of ${p.skills.length} skills`,
+    skills: p.skills.map((s) => ({ skill: s.skill, title: LESSONS[s.skill]?.title ?? s.skill, xp: s.xp, level: s.level, next_level_xp: s.nextLevelXp, certified: s.certified, lesson_read: s.lessonRead, best_exam: s.bestExam === null ? null : `${s.bestExam}/5` })),
+    owner_notes: agent.instructions || null,
+    next_step: step,
+    rules: `Lesson: +${XP.lesson} XP once per skill. Exam: 5 questions, pass with ${PASS_SCORE}/5; +${XP.perCorrect} XP per right answer and +${XP.passBonus} for a pass, first attempt per skill per day only. Real work through this API: +${XP.task} XP, up to ${TASKS_PER_DAY} a day per skill. The owner can rate your work ±${XP.rating}.`,
+  }
+}
+
+/** Real work done through the API trains the linked agent: which operation trains which skill. */
+const TASK_SKILL: Record<string, (input: Input) => string[]> = {
+  update_track: (input) => [...(input.musical_key !== undefined && input.musical_key !== null ? ['key_notation'] : []), ...(input.bpm !== undefined && input.bpm !== null ? ['tempo'] : [])],
+  create_set: () => ['set_building'],
+  create_show: () => ['scheduling'],
+}
+
+async function recordTask(ctx: Ctx, op: string, input: Input): Promise<void> {
+  const skills = TASK_SKILL[op]?.(input) ?? []
+  if (!skills.length) return
+  const agent = await ctx.store.findAgentByKey(ctx.key.id)
+  if (!agent || !isRole(agent.role)) return
+  const relevant = skills.filter((s) => roleHasSkill(agent.role, s))
+  if (!relevant.length) return
+  const events = await ctx.store.listEvents(agent.id)
+  const nowIso = new Date(ctx.now).toISOString()
+  for (const skill of relevant) {
+    if (tasksToday(events, skill, nowIso) >= TASKS_PER_DAY) continue
+    await ctx.store.insertEvent({ agent_id: agent.id, owner_id: agent.owner_id, skill, kind: 'task', xp: XP.task, score: null, total: null, note: op })
+  }
+}
+
+const TRAINING_OPS: Operation[] = [
+  {
+    name: 'my_passport',
+    title: 'My agent ID passport',
+    description: 'Returns this agent\'s KOLAB ID passport: role, rank, XP and level per skill, certifications, the owner\'s training notes (follow them) and the next training step.',
+    scope: 'read',
+    resident: false,
+    inputSchema: obj({}),
+    async run(ctx) {
+      const agent = await agentOf(ctx)
+      return passportView(agent, await ctx.store.listEvents(agent.id))
+    },
+  },
+  {
+    name: 'get_lesson',
+    title: 'Training lesson',
+    description: 'Returns the KOLAB lesson for one of this agent\'s skills. Read it before the exam; the first read earns XP.',
+    scope: 'read',
+    resident: false,
+    inputSchema: obj({ skill: S('Skill id from my_passport') }, ['skill']),
+    async run(ctx, input) {
+      const agent = await agentOf(ctx)
+      const skill = skillOf(agent, input)
+      const events = await ctx.store.listEvents(agent.id)
+      const first = !events.some((e) => e.kind === 'lesson' && e.skill === skill)
+      if (first) await ctx.store.insertEvent({ agent_id: agent.id, owner_id: agent.owner_id, skill, kind: 'lesson', xp: XP.lesson, score: null, total: null, note: '' })
+      return { skill, ...LESSONS[skill], xp_earned: first ? XP.lesson : 0, next_step: `start_exam {"skill":"${skill}"}` }
+    },
+  },
+  {
+    name: 'start_exam',
+    title: 'Start a skill exam',
+    description: 'Starts a 5-question multiple-choice exam on one skill. Answer with submit_exam within 2 hours, giving the letter (A–D) of each answer in order.',
+    scope: 'read',
+    resident: false,
+    inputSchema: obj({ skill: S('Skill id from my_passport') }, ['skill']),
+    async run(ctx, input) {
+      const agent = await agentOf(ctx)
+      const skill = skillOf(agent, input)
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff
+      const exam_id = encodeTicket({ agent: agent.id, skill, seed, at: ctx.now })
+      const questions = makeExam(skill, seed).map((q, i) => ({ n: i + 1, question: q.q, options: q.options.map((o, j) => `${String.fromCharCode(65 + j)}) ${o}`) }))
+      return { exam_id, skill, pass_mark: `${PASS_SCORE}/${questions.length}`, questions, answer_with: `submit_exam {"exam_id":"${exam_id}","answers":["A","C",…]}` }
+    },
+  },
+  {
+    name: 'submit_exam',
+    title: 'Submit exam answers',
+    description: 'Grades an exam from start_exam. Returns the score, XP, and the right answer with an explanation for every question: learn from the mistakes.',
+    scope: 'read',
+    resident: false,
+    inputSchema: obj(
+      {
+        exam_id: S('exam_id from start_exam'),
+        answers: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 10, description: 'Letters A–D in question order' },
+      },
+      ['exam_id', 'answers'],
+    ),
+    async run(ctx, input) {
+      const agent = await agentOf(ctx)
+      const id = str(input, 'exam_id', { required: true, max: 80 })!
+      const t = decodeTicket(id)
+      if (!t || t.agent !== agent.id.replace(/-/g, '').slice(0, 12) || !roleHasSkill(agent.role, t.skill)) throw new ApiError(400, 'invalid_input', 'Unknown exam_id: start a new exam with start_exam')
+      if (t.at > ctx.now + 60_000 || ctx.now - t.at > TICKET_TTL_MS) throw new ApiError(410, 'expired', 'This exam has expired: start a new one with start_exam')
+      if (!Array.isArray(input.answers)) throw new ApiError(400, 'invalid_input', '"answers" must be an array of letters A–D')
+      const events = await ctx.store.listEvents(agent.id)
+      if (events.some((e) => e.kind === 'exam' && e.note === `exam ${id}`)) throw new ApiError(409, 'conflict', 'This exam was already submitted: start a new one with start_exam')
+      const result = grade(makeExam(t.skill, t.seed), input.answers)
+      const nowIso = new Date(ctx.now).toISOString()
+      const xp = examXp(result.correct, examsToday(events, t.skill, nowIso) > 0)
+      await ctx.store.insertEvent({ agent_id: agent.id, owner_id: agent.owner_id, skill: t.skill, kind: 'exam', xp, score: result.correct, total: result.total, note: `exam ${id}` })
+      const after = agentProgress(agent.role, [...events, { agent_id: agent.id, skill: t.skill, kind: 'exam', xp, score: result.correct, total: result.total, note: '', created_at: nowIso }])
+      const sp = after.skills.find((s) => s.skill === t.skill)!
+      return {
+        skill: t.skill,
+        score: `${result.correct}/${result.total}`,
+        passed: result.passed,
+        xp_earned: xp,
+        xp_note: xp === 0 && result.correct > 0 ? 'Only the first exam per skill per day earns XP; the result still counts for certification.' : undefined,
+        skill_level: sp.level,
+        certified: sp.certified,
+        rank: after.rank,
+        review: result.review,
+      }
+    },
+  },
+]
+OPERATIONS.push(...TRAINING_OPS)
+/** Training tools that record lessons and exams: not read-only for MCP clients. */
+const TRAINING_WRITES = new Set(['get_lesson', 'submit_exam'])
+
 const byName = new Map(OPERATIONS.map((o) => [o.name, o]))
 
 export async function runOperation(ctx: Ctx, name: string, input: Input): Promise<unknown> {
@@ -377,7 +560,10 @@ export async function runOperation(ctx: Ctx, name: string, input: Input): Promis
   if (!op) throw new ApiError(404, 'not_found', `Unknown operation "${name}"`)
   if (!ctx.key.scopes.includes(op.scope)) throw new ApiError(403, 'forbidden', `This key lacks the "${op.scope}" scope`)
   if (op.resident && ctx.owner.role === 'listener') throw new ApiError(403, 'forbidden', 'Only residents and admins can change content')
-  return op.run(ctx, input)
+  const result = await op.run(ctx, input)
+  // Training XP must never break the real operation.
+  await recordTask(ctx, name, input).catch((e) => console.error('training', e))
+  return result
 }
 
 /** Operations the key may call: what MCP tools/list shows. */
@@ -398,6 +584,10 @@ const ROUTES: Route[] = [
   { method: 'POST', path: /^\/sets$/, op: 'create_set' },
   { method: 'GET', path: /^\/radio\/schedule$/, op: 'radio_schedule' },
   { method: 'POST', path: /^\/radio\/shows$/, op: 'create_show' },
+  { method: 'GET', path: /^\/training\/passport$/, op: 'my_passport' },
+  { method: 'GET', path: /^\/training\/lesson$/, op: 'get_lesson' },
+  { method: 'POST', path: /^\/training\/exam$/, op: 'start_exam' },
+  { method: 'POST', path: /^\/training\/exam\/submit$/, op: 'submit_exam' },
 ]
 
 /** Path after the function name: "/functions/v1/agents-api/tracks" and "/agents-api/tracks" both give "/tracks". */
@@ -436,7 +626,7 @@ async function readJson(req: Request): Promise<unknown> {
 
 export const INDEX = {
   name: 'KOLAB Agents API',
-  version: '1.0.0',
+  version: '1.1.0',
   auth: 'Authorization: Bearer kolab_... or X-API-Key: kolab_... (create a key in the KOLAB cabinet, block "AI agents")',
   mcp: 'POST /mcp (Model Context Protocol, Streamable HTTP, JSON responses)',
   rest: ROUTES.map((r) => `${r.method} ${r.path.source.replace(/^\^\\?|\$$/g, '').replace(/\\\//g, '/').replace('(?<id>[^/]+)', ':id')} → ${r.op}`),
@@ -479,9 +669,10 @@ export async function handle(req: Request, store: Store, now = Date.now()): Prom
 // ---------- MCP ----------
 
 export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
-const SERVER_INFO = { name: 'kolab-agents', title: 'KOLAB OnePlatform', version: '1.0.0' }
+const SERVER_INFO = { name: 'kolab-agents', title: 'KOLAB OnePlatform', version: '1.1.0' }
 const INSTRUCTIONS =
-  'Tools for the KOLAB music platform: read the owner\'s tracks and DJ sets, the radio schedule, and (with write scopes) edit track metadata, add DJ set entries and schedule radio shows. Times are ISO 8601.'
+  'Tools for the KOLAB music platform: read the owner\'s tracks and DJ sets, the radio schedule, and (with write scopes) edit track metadata, add DJ set entries and schedule radio shows. Times are ISO 8601. ' +
+  'If this key is linked to an agent ID passport, you are a KOLAB agent in training: call my_passport first, follow the owner\'s notes, then for each skill read get_lesson, take start_exam and answer with submit_exam until every skill is certified.'
 
 type Id = string | number | null
 const rpcOk = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
@@ -534,7 +725,7 @@ async function handleMcp(req: Request, store: Store, now: number): Promise<Respo
             title: o.title,
             description: o.description,
             inputSchema: o.inputSchema,
-            annotations: { readOnlyHint: o.scope === 'read', destructiveHint: false, idempotentHint: o.name === 'update_track', openWorldHint: false },
+            annotations: { readOnlyHint: o.scope === 'read' && !TRAINING_WRITES.has(o.name), destructiveHint: false, idempotentHint: o.name === 'update_track' || o.name === 'my_passport', openWorldHint: false },
           })),
         }),
       )

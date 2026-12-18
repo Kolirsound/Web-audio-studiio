@@ -2,7 +2,8 @@
 // Supabase Edge Function "agents-api": REST + MCP access for AI agents with KOLAB agent keys.
 // Deploy with JWT verification off: agents authenticate with their own kolab_ key, checked in core.ts.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { handle, type NewSet, type NewShow, type Owner, type SetRow, type ShowRow, type Store, type TrackPatch, type TrackRow, type KeyRow } from './core.ts'
+import type { TrainingEvent } from './training.ts'
+import { handle, type AgentRow, type NewEvent, type NewSet, type NewShow, type Owner, type SetRow, type ShowRow, type Store, type TrackPatch, type TrackRow, type KeyRow } from './core.ts'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')!
@@ -11,6 +12,8 @@ const db = createClient(url, secret, { auth: { persistSession: false, autoRefres
 const TRACK_COLS = 'id, owner_id, title, artist, bpm, musical_key, duration_sec, is_public, created_at'
 const SET_COLS = 'id, owner_id, title, description, tracklist, recorded_at, is_public, created_at'
 const SHOW_COLS = 'id, host_id, title, description, starts_at, ends_at, stream_url, status'
+const AGENT_COLS = 'id, owner_id, serial, name, role, key_id, instructions, created_at'
+const EVENT_COLS = 'id, agent_id, skill, kind, xp, score, total, note, created_at'
 
 function check<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message)
@@ -54,6 +57,15 @@ const store: Store = {
   },
   async insertShow(row: NewShow) {
     return check(await db.from('radio_shows').insert(row).select(SHOW_COLS).single()) as ShowRow
+  },
+  async findAgentByKey(keyId) {
+    return check(await db.from('agents').select(AGENT_COLS).eq('key_id', keyId).maybeSingle()) as AgentRow | null
+  },
+  async listEvents(agentId) {
+    return check(await db.from('agent_training_events').select(EVENT_COLS).eq('agent_id', agentId).order('created_at').limit(5000)) as TrainingEvent[]
+  },
+  async insertEvent(row: NewEvent) {
+    return check(await db.from('agent_training_events').insert(row).select(EVENT_COLS).single()) as TrainingEvent
   },
 }
 

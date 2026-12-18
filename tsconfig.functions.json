@@ -12,5 +12,6 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["supabase/functions/agents-api/core.ts", "supabase/functions/agents-api/core.test.ts"]
+  "include": ["supabase/functions/agents-api/*.ts"],
+  "exclude": ["supabase/functions/agents-api/index.ts"]
 }
