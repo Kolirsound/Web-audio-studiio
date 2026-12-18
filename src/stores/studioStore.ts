@@ -5,12 +5,12 @@ import StudioWorker from '../studio/studio.worker.ts?worker'
 import { clonePreset, type MasterSettings, type PresetId } from '../studio/master'
 import type { LoudnessReport } from '../studio/loudness'
 import { exportFormat, isExportId, type ExportId } from '../studio/exportFormat'
-import { decodeRate, sniffSampleRate } from '../studio/sniff'
+import { decodeAudioFile, masterName } from '../studio/decode'
 import { computeWaveform, type WaveformData } from '../audio/analysis/waveform'
 import { mixToMono } from '../audio/analysis/bpm'
 import type { KeyInfo } from '../audio/analysis/key'
 
-export const MAX_STUDIO_SECONDS = 20 * 60
+export { MAX_STUDIO_SECONDS } from '../studio/decode'
 
 function savedFormat(): ExportId {
   try {
@@ -240,12 +240,8 @@ export const useStudio = create<StudioState>((set, get) => {
       clearResult()
       set({ busy: true, error: null, fileName: file.name, origWave: null, analysis: null, analyzing: false })
       try {
-        const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer())
-        const rate = decodeRate(sniffSampleRate(head))
-        const dec = new OfflineAudioContext(2, 1, rate)
-        const audio = await dec.decodeAudioData(await file.arrayBuffer())
-        if (audio.duration > MAX_STUDIO_SECONDS) throw new Error('too-long')
-        orig = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, i) => audio.getChannelData(i).slice())
+        const audio = await decodeAudioFile(file)
+        orig = audio.channels
         buffers = {}
         set({ sampleRate: audio.sampleRate, duration: audio.duration, origWave: computeWaveform(mixToMono(orig), audio.sampleRate, 1200) })
         analyzeTrack(orig, audio.sampleRate)
@@ -332,9 +328,8 @@ export const useStudio = create<StudioState>((set, get) => {
     masterFile() {
       const f = get().fileFormat
       if (!fileBlob || !f) return null
-      const base = get().fileName.replace(/\.[^.]+$/, '') || 'track'
       const fmt = exportFormat(f)
-      return new File([fileBlob], `${base} (KOLAB master).${fmt.ext}`, { type: fmt.mime })
+      return new File([fileBlob], masterName(get().fileName, fmt.ext), { type: fmt.mime })
     },
 
     dispose() {

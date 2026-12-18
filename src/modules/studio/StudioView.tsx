@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStudio, type StudioReport } from '../../stores/studioStore'
 import type { PresetId } from '../../studio/master'
 import { EqPanel, MultibandPanel, Slider } from './StudioControls'
+import { BatchPanel } from './BatchPanel'
 import type { WaveformData } from '../../audio/analysis/waveform'
 import { formatTime } from '../../dj/mixMath'
 import { EXPORT_FORMATS, LOSSY_CEILING_DB, exportFormat, exportRate } from '../../studio/exportFormat'
@@ -190,6 +191,7 @@ export function StudioView() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" data-testid="studio">
+      <div className="flex min-w-0 flex-col gap-3">
       <section className="card flex min-w-0 flex-col gap-3 p-4">
         <header className="flex flex-wrap items-center gap-2">
           <h2 className="min-w-0 flex-1 font-black">{t.studioTitle}</h2>
@@ -245,8 +247,10 @@ export function StudioView() {
           </div>
         )}
       </section>
+      <BatchPanel />
+      </div>
 
-      <section className="card flex min-w-0 flex-col gap-3 p-4" data-testid="studio-settings">
+      <section className="card flex min-w-0 flex-col gap-3 p-4 self-start" data-testid="studio-settings">
         <div className="label">{t.stTarget}</div>
         <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
           {PRESET_IDS.map((id) => (

@@ -63,6 +63,16 @@ const msg = (e: unknown) => {
 }
 const redirect = () => window.location.origin + window.location.pathname
 
+/** Downloads one of the owner's cloud tracks as a File (for the decks and the studio's batch). */
+export async function fetchCloudTrack(path: string, title: string): Promise<File> {
+  if (!api) throw new Error('no-backend')
+  const res = await fetch(await api.audioUrl(path))
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const blob = await res.blob()
+  const ext = path.split('.').pop() ?? 'mp3'
+  return new File([blob], `${title}.${ext}`, { type: blob.type })
+}
+
 export const useCabinet = create<CabinetState>((set, get) => {
   const run = async (fn: () => Promise<void>) => {
     set({ busy: true, error: null })
@@ -236,12 +246,7 @@ export const useCabinet = create<CabinetState>((set, get) => {
 
     loadToDeck: (deck, path, title) =>
       run(async () => {
-        const url = await api!.audioUrl(path)
-        const res = await fetch(url)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const blob = await res.blob()
-        const ext = path.split('.').pop() ?? 'mp3'
-        await useDj.getState().loadFile(deck, new File([blob], `${title}.${ext}`, { type: blob.type }))
+        await useDj.getState().loadFile(deck, await fetchCloudTrack(path, title))
       }),
 
     createAgentKey: (name, scopes) =>

@@ -17,7 +17,8 @@ Professional two-deck DJ console in the browser (part of KOLAB OnePlatform).
 - Tempo and key of the loaded track (`src/audio/analysis/key.ts`: chromagram + Krumhansl–Kessler profiles; drums-only audio gets no key). Uploads to the cabinet store the Camelot key in `tracks.musical_key`.
 - Six-band parametric EQ (low cut, low shelf, three bells with Q, air shelf) with a response curve.
 - Three-band compressor (`multibandCompress` in `src/studio/master.ts`): Linkwitz–Riley 4th-order crossovers, the low band phase-aligned with an allpass so the bands sum flat; threshold, ratio, attack, release and gain per band; on in the Club preset. Runs after the EQ and before the glue compressor.
-- Next: batch processing, stem separation.
+- Batch mastering in the browser (`src/stores/batchStore.ts`): a queue of local files and cabinet tracks mastered one after another with the current settings and format in a worker of its own; results download one by one or as a ZIP (`src/studio/zip.ts`), or go to the cabinet.
+- Next: stem separation (needs a paid GPU; ask first), optional server queue.
 
 ## Commands
 ```bash
