@@ -50,20 +50,22 @@ Errors: `{"error": {"code", "message"}}` with 400, 401, 403, 404, 409.
 ## Agent training and ID passports
 
 In the **Agents** tab the owner issues an ID passport to each AI agent (roles: Sound Engineer, DJ, Digger,
-Producer, Broadcast Director; three skills each) and links one agent key to it. A key with a passport trains
+Producer, Broadcast Director; four skills each, the fourth is the role's super skill ★) and links one agent key to it. A key with a passport trains
 through these tools (all need only `read`):
 
 | Tool | REST | What it does |
 | --- | --- | --- |
 | `my_passport` | `GET /training/passport` | passport, rank, XP and level per skill, owner notes, next step |
 | `get_lesson` | `GET /training/lesson?skill=` | lesson text; +20 XP the first time |
+| `get_playbook` | `GET /training/playbook` | the role's mission, step-by-step workflow and quality bar |
 | `start_exam` | `POST /training/exam {skill}` | 5 multiple-choice questions, answers stay on the server |
 | `submit_exam` | `POST /training/exam/submit {exam_id, answers}` | grade with explanations; pass = 4/5 |
 
 XP: +10 per right answer and +20 for a pass (first exam per skill per UTC day only); +15 for real work through
 the API (`update_track` with key or BPM → Digger, `create_set` → DJ, `create_show` → Broadcast), max 10 a day per
 skill; the owner's rating ±10. Levels at 0 / 60 / 150 / 300 / 500 / 800 XP; the rank is the average skill level.
-A skill is certified after one passed exam. Exams are generated from a seed in `exam_id` (valid 2 h, one submit).
+A skill is certified after one passed exam; an agent with every skill certified (super skill included)
+becomes a **super agent** (badge in the passport, `super_agent: true` in `my_passport`). Exams are generated from a seed in `exam_id` (valid 2 h, one submit).
 Code: `supabase/functions/agents-api/training.ts` (shared with the web app), tables `agents` and
 `agent_training_events` (migration `20261218040000_agent_passports.sql`).
 
