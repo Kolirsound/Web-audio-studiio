@@ -5,6 +5,7 @@ import { design, type Coefs } from '../audio/biquad'
 import { isActive, type EqBand } from '../audio/proEq'
 import { LookaheadLimiter } from '../audio/limiterCore'
 import { db, fromDb, measure, type LoudnessReport } from './loudness'
+import { applyPlayerSound, DEFAULT_PLAYER_PRESET, kolabSound, playerPreset, sanitizePlayer, type PlayerSound } from './playerSound'
 
 export interface CompressorSettings {
   on: boolean
@@ -50,9 +51,11 @@ export interface MasterSettings {
   fadeInSec: number
   fadeOutSec: number
   limiterReleaseMs: number
+  /** The KOLIR player's PRO EQ, applied first, exactly as the Android player does. */
+  player: PlayerSound
 }
 
-export type PresetId = 'streaming' | 'club' | 'radio' | 'podcast'
+export type PresetId = 'streaming' | 'club' | 'radio' | 'podcast' | 'player'
 
 const band = (type: EqBand['type'], freq: number, gain = 0, q = 0.71, on = true): EqBand => ({ type, freq, gain, q, on })
 
@@ -84,31 +87,40 @@ export const defaultMultiband = (on = false): MultibandSettings => ({
   bands: [mb(-20, 2, 30, 200), mb(-18, 1.6, 15, 150), mb(-22, 2, 5, 100)],
 })
 
+const off = () => playerPreset(DEFAULT_PLAYER_PRESET, false)
+
 export const PRESETS: Record<PresetId, MasterSettings> = {
   streaming: {
     targetLufs: -14, ceilingDb: -1, trimSilence: true, eq: studioEq(25, 0, 0, 0),
     multiband: defaultMultiband(),
     comp: { on: true, thresholdDb: -18, ratio: 2, attackMs: 20, releaseMs: 200, kneeDb: 6 },
-    width: 1, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 100,
+    width: 1, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 100, player: off(),
   },
   club: {
     targetLufs: -8, ceilingDb: -0.3, trimSilence: true, eq: studioEq(28, 1.5, 0.5, 1),
     // Club: hold the low end steady (kick and bass), keep the hats from getting harsh when pushed loud.
     multiband: { ...defaultMultiband(true), bands: [mb(-18, 2.5, 25, 160), mb(-16, 1.5, 15, 150), mb(-22, 2, 5, 90)] },
     comp: { on: true, thresholdDb: -16, ratio: 3, attackMs: 15, releaseMs: 150, kneeDb: 6 },
-    width: 1.05, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 60,
+    width: 1.05, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 60, player: off(),
   },
   radio: {
     targetLufs: -23, ceilingDb: -1, trimSilence: true, eq: studioEq(40, 0, 1, 0.5),
     multiband: defaultMultiband(),
     comp: { on: true, thresholdDb: -24, ratio: 2.5, attackMs: 10, releaseMs: 250, kneeDb: 8 },
-    width: 1, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 120,
+    width: 1, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 120, player: off(),
   },
   podcast: {
     targetLufs: -16, ceilingDb: -1, trimSilence: true, eq: studioEq(80, -1, 2, 1),
     multiband: defaultMultiband(),
     comp: { on: true, thresholdDb: -22, ratio: 3, attackMs: 8, releaseMs: 180, kneeDb: 6 },
-    width: 0.8, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 100,
+    width: 0.8, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 100, player: off(),
+  },
+  // KOLIR player sound: the owner's player EQ does the colour; the studio only brings the level up.
+  player: {
+    targetLufs: -11, ceilingDb: -1, trimSilence: true, eq: studioEq(20, 0, 0, 0),
+    multiband: defaultMultiband(),
+    comp: { on: false, thresholdDb: -18, ratio: 2, attackMs: 20, releaseMs: 200, kneeDb: 6 },
+    width: 1, fadeInSec: 0, fadeOutSec: 0, limiterReleaseMs: 80, player: kolabSound(),
   },
 }
 
@@ -132,6 +144,7 @@ export function sanitizeSettings(s: MasterSettings): MasterSettings {
   return {
     ...s,
     multiband: sanitizeMultiband(s.multiband),
+    player: sanitizePlayer(s.player),
     targetLufs: clamp(s.targetLufs, -30, -5),
     ceilingDb: clamp(s.ceilingDb, -3, 0),
     eq: s.eq.map((b) => ({ ...b, freq: clamp(b.freq, 20, 20000), gain: clamp(b.gain, -12, 12), q: clamp(b.q, 0.3, 6) })),
@@ -326,6 +339,8 @@ export interface MasterResult {
   /** Max gain reduction of the low, mid and high band of the multiband compressor, dB. */
   mbGrDb: [number, number, number]
   limiterGrDb: number
+  /** Gain reduction of the player's own limiter (KOLIR player sound), dB. */
+  playerGrDb: number
   passes: number
   /** Loudness ended within 0.5 LU of the target. */
   reached: boolean
@@ -338,6 +353,7 @@ export function master(input: Float32Array[], fs: number, settings: MasterSettin
   progress(0.15)
   let pre: Float32Array[] = input.map((c) => Float32Array.from(c))
   if (s.trimSilence) pre = trimSilence(pre, fs)
+  const playerGrDb = applyPlayerSound(pre, fs, s.player)
   applyEq(pre, fs, s.eq)
   // Gain staging: bring the mix to -18 LUFS first, so compressor thresholds mean the same for any input level.
   const staged = measure(pre, fs).lufs
@@ -349,7 +365,7 @@ export function master(input: Float32Array[], fs: number, settings: MasterSettin
   progress(0.35)
   const shaped = measure(pre, fs)
   if (!Number.isFinite(shaped.lufs)) {
-    return { channels: pre, before, after: shaped, gainDb: 0, compGrDb, mbGrDb, limiterGrDb: 0, passes: 0, reached: false }
+    return { channels: pre, before, after: shaped, gainDb: 0, compGrDb, mbGrDb, limiterGrDb: 0, playerGrDb, passes: 0, reached: false }
   }
   // Gain to the target, then limit. Limiting lowers loudness and true peak can overshoot the
   // sample-peak ceiling, so correct both and run again (at most 4 passes).
@@ -383,5 +399,5 @@ export function master(input: Float32Array[], fs: number, settings: MasterSettin
     gainDb = Math.min(gainDb, 36)
   }
   progress(1)
-  return { channels: out, before, after, gainDb: stageDb + gainDb, compGrDb, mbGrDb, limiterGrDb, passes, reached: Math.abs(after.lufs - s.targetLufs) <= 0.5 }
+  return { channels: out, before, after, gainDb: stageDb + gainDb, compGrDb, mbGrDb, limiterGrDb, playerGrDb, passes, reached: Math.abs(after.lufs - s.targetLufs) <= 0.5 }
 }

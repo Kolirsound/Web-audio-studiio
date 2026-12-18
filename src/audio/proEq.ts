@@ -60,6 +60,7 @@ export const PRESETS: [string, ProEqSettings][] = [
   ['TECHNO PUNCH', fromGains([4, 3.5, -1, -2.5, 0, 2, 1.5, 2], 30)],
   ['VOCAL CLARITY', fromGains([-1, -1.5, -2, 0, 2.5, 4, 3, 1.5])],
   ['LOUDNESS', fromGains([6, 3, 0, -2, -1.5, 0, 2, 5])],
+  ['PHONE SPEAKER', fromGains([-4, 3, 2, 0, 1, 1.5, 0, 1], 90)],
 ]
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
