@@ -8,7 +8,10 @@ const url = Deno.env.get('SUPABASE_URL')!
 const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')!
 const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } })
 // Trimmed, quotes and a pasted "Bearer " dropped: a key copied on a phone often carries them.
-const key = Deno.env.get('WAVESPEED_API_KEY')?.trim().replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').trim() || undefined
+// The name is matched loosely too (e.g. "wavespeed_api_key" typed in lowercase in the dashboard).
+const rawKey = Deno.env.get('WAVESPEED_API_KEY') ??
+  Object.entries(Deno.env.toObject()).find(([k]) => /^\W*wave\W*speed\W*api\W*key\W*$/i.test(k.replace(/_/g, ' ')))?.[1]
+const key = rawKey?.trim().replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').trim() || undefined
 
 const JOB_COLS = 'id, owner_id, provider, provider_id, title, tags, lyrics, duration_sec, seed, status, error, audio_path, track_id, cost_usd, created_at, updated_at'
 
