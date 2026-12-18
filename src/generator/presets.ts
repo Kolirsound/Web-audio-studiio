@@ -1,6 +1,6 @@
 // Copyright (c) 2026 KOLAB. All rights reserved.
 // Generation presets: the pilot album "Koliada" (Season 1 · Album 7). Lyrics are original KOLAB texts;
-// "Shchedryk" uses only Leontovych's public-domain melody idea. No artist names in prompts.
+// "Shchedryk" uses the public-domain folk text and Leontovych's public-domain melody idea. No artist names in prompts.
 
 export interface GenPreset {
   id: string
@@ -83,14 +83,16 @@ export const KOLIADA: GenPreset[] = [
 
 [verse]
 Щедрик, щедрик, щедрівочка,
-прилетіла ластівочка.
+прилетіла ластівочка,
+стала собі щебетати,
+господаря викликати.
 
 [drop]
 [inst]
 
 [verse]
-Щедрик, щедрик, щедрівочка,
-прилетіла ластівочка.
+Вийди, вийди, господарю,
+подивися на кошару.
 
 [outro]
 [inst]`,
@@ -150,9 +152,9 @@ export const KOLIADA: GenPreset[] = [
     tags: `peak time melodic techno, 126 bpm, A major, fast fiddles, masquerade party, big chorus in Ukrainian, ${WINTER}`,
     lyrics: `[verse]
 Маски, роги, кожухи,
-хлопці в спідницях, сміх до стелі,
-Маланка ходить, гуде на всі вуха,
-б'є в бубон до самої зорі веселої.
+сміх до стелі, ряджені в колі,
+Маланка ходить на всі боки,
+б'є у бубон до ранньої зорі.
 
 [chorus]
 Маланко, Маланко, гуляй до ранку,
@@ -181,7 +183,7 @@ export const KOLIADA: GenPreset[] = [
 Зерно на підлогу, сміх на порозі,
 ранок січневий, сонце в морозі,
 хай буде хліб і хай буде мир,
-хай буде пісня з усіх-усіх дір.
+хай буде пісня на весь наш двір.
 
 [chorus]
 Сію, вію, засіваю,
@@ -200,9 +202,9 @@ export const KOLIADA: GenPreset[] = [
 
 [chorus]
 У самі свята — твій день народження,
-світ від сміху засвітився.
+весь світ від сміху засвітився.
 Многая літа, многая літа,
-хай буде доля, як зима, від світла вкрита.
+хай доля сяє, як зоря, теплом зігріта.
 
 [bridge]
 Многая літа!
