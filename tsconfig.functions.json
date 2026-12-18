@@ -12,6 +12,6 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["supabase/functions/agents-api/*.ts"],
-  "exclude": ["supabase/functions/agents-api/index.ts"]
+  "include": ["supabase/functions/agents-api/*.ts", "supabase/functions/music-gen/*.ts"],
+  "exclude": ["supabase/functions/agents-api/index.ts", "supabase/functions/music-gen/index.ts"]
 }

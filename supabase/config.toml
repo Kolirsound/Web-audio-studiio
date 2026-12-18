@@ -3,3 +3,7 @@
 # so the gateway must not demand a Supabase JWT for this function.
 [functions.agents-api]
 verify_jwt = false
+
+# Signed-in owners only: the function also checks the caller's role itself.
+[functions.music-gen]
+verify_jwt = true

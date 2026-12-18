@@ -31,6 +31,8 @@ jobs:
         timeout-minutes: 5
       - run: node scripts/e2e/agents.mjs e2e-out
         timeout-minutes: 5
+      - run: node scripts/e2e/generator.mjs e2e-out
+        timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         if: always()
         with:

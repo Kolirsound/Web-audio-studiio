@@ -4,6 +4,7 @@ import { useStudio, type StudioReport } from '../../stores/studioStore'
 import type { PresetId } from '../../studio/master'
 import { EqPanel, MultibandPanel, Slider } from './StudioControls'
 import { BatchPanel } from './BatchPanel'
+import { GeneratorPanel } from './GeneratorPanel'
 import type { WaveformData } from '../../audio/analysis/waveform'
 import { formatTime } from '../../dj/mixMath'
 import { EXPORT_FORMATS, LOSSY_CEILING_DB, exportFormat, exportRate } from '../../studio/exportFormat'
@@ -248,6 +249,7 @@ export function StudioView() {
         )}
       </section>
       <BatchPanel />
+      <GeneratorPanel />
       </div>
 
       <section className="card flex min-w-0 flex-col gap-3 p-4 self-start" data-testid="studio-settings">
