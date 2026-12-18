@@ -342,4 +342,12 @@ export const ru: Strings = {
   agOpen: "Открыть паспорт",
   agClose: "Закрыть",
   agBest: "лучший экзамен",
+  skill_stereo_imaging: "Стереообраз",
+  skill_set_dramaturgy: "Драматургия сета",
+  skill_ukrainian_scene: "Украинская сцена",
+  skill_ua_songwriting: "Украинский сонграйтинг",
+  skill_show_format: "Формат шоу",
+  agSuper: "СУПЕР-АГЕНТ",
+  agSuperSkill: "супер-навык",
+  agSuperHint: "Сертифицируйте все навыки, включая ★ супер-навык, чтобы стать супер-агентом.",
 }

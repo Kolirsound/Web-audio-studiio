@@ -340,5 +340,13 @@ export const en = {
   agOpen: "Open passport",
   agClose: "Close",
   agBest: "best exam",
+  skill_stereo_imaging: "Stereo image",
+  skill_set_dramaturgy: "Set dramaturgy",
+  skill_ukrainian_scene: "Ukrainian scene",
+  skill_ua_songwriting: "Ukrainian songwriting",
+  skill_show_format: "Show format",
+  agSuper: "SUPER AGENT",
+  agSuperSkill: "super skill",
+  agSuperHint: "Certify every skill, the ★ super skill included, to become a super agent.",
 }
 export type Strings = typeof en

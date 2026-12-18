@@ -17,7 +17,9 @@ import {
   mrzLines,
   mrzName,
   passportNo,
+  PLAYBOOKS,
   ROLES,
+  SUPER_SKILLS,
   type TrainingEvent,
 } from './training.ts'
 
@@ -30,6 +32,8 @@ describe('curriculum', () => {
       expect(hasExam(s), s).toBe(true)
     }
     expect(ROLES).toHaveLength(5)
+    for (const r of ROLES) expect(PLAYBOOKS[r].workflow.length, r).toBeGreaterThan(3)
+    expect(SUPER_SKILLS.every((s) => ALL_SKILLS.includes(s))).toBe(true)
   })
   it('builds deterministic, well-formed exams for every skill and many seeds', () => {
     for (const s of ALL_SKILLS) {
@@ -56,6 +60,8 @@ describe('curriculum', () => {
     expect(parseFloat(gain.options[gain.answer].replace('−', '-'))).toBe(Number(t) - Number(m))
     const boost = find(/one semitone higher than 8A/) ?? null
     if (boost) expect(boost.options[boost.answer]).toBe('3A')
+    const ud = all.filter((q) => q.q === 'Ukrainian Dorian on A?')
+    for (const q of ud) expect(q.options[q.answer]).toBe('A B C D# E F# G')
     const kn = all.filter((q) => /^Which classic key is 8A\?/.test(q.q))
     for (const q of kn) expect(q.options[q.answer]).toBe('Am')
   })
@@ -84,12 +90,15 @@ describe('progress', () => {
     expect(levelOf(60)).toBe(1)
     expect(levelOf(5000)).toBe(5)
     const p = agentProgress('dj', [ev('beatmatch', 'lesson', 20), ev('beatmatch', 'exam', 70, 5), ev('harmonic', 'exam', 30, 3), ev('set_building', 'rating', -10), ev('other', 'task', 999)])
-    expect(p.skills.map((s) => s.xp)).toEqual([90, 30, 0])
+    expect(p.skills.map((s) => s.xp)).toEqual([90, 30, 0, 0])
     expect(p.skills[0]).toMatchObject({ level: 1, certified: true, lessonRead: true, bestExam: 5 })
     expect(p.skills[1].certified).toBe(false)
     expect(p.certified).toBe(1)
     expect(p.rank).toBe('recruit')
     expect(p.fullyCertified).toBe(false)
+    expect(p.superAgent).toBe(false)
+    const all = agentProgress('dj', ['beatmatch', 'harmonic', 'set_building', 'set_dramaturgy'].map((s) => ev(s, 'exam', 70, 5)))
+    expect(all.superAgent).toBe(true)
   })
 })
 
@@ -168,7 +177,15 @@ describe('training over MCP', () => {
     expect(data.passport.no).toBe('KLB-DG-000003')
     expect(data.owner_notes).toBe('Tag keys in Camelot.')
     expect(data.next_step).toContain('get_lesson')
-    expect(data.skills.map((s: { skill: string }) => s.skill)).toEqual(['key_notation', 'tempo', 'genres'])
+    expect(data.skills.map((s: { skill: string }) => s.skill)).toEqual(['key_notation', 'tempo', 'genres', 'ukrainian_scene'])
+    expect(data.super_skill).toBe('ukrainian_scene')
+    expect(data.super_agent).toBe(false)
+  })
+  it('returns the role playbook', async () => {
+    const { data } = await rpc('get_playbook')
+    expect(data.role).toBe('digger')
+    expect(data.workflow.length).toBeGreaterThan(2)
+    expect(data.owner_notes).toBe('Tag keys in Camelot.')
   })
   it('pays the lesson once and refuses skills of other roles', async () => {
     expect((await rpc('get_lesson', { skill: 'tempo' })).data.xp_earned).toBe(20)

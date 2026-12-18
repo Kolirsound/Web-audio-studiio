@@ -6,12 +6,15 @@ export const ROLES = ['sound_engineer', 'dj', 'digger', 'producer', 'broadcast']
 export type AgentRole = (typeof ROLES)[number]
 
 export const ROLE_SKILLS: Record<AgentRole, readonly string[]> = {
-  sound_engineer: ['loudness', 'eq', 'dynamics'],
-  dj: ['beatmatch', 'harmonic', 'set_building'],
-  digger: ['key_notation', 'tempo', 'genres'],
-  producer: ['arrangement', 'theory', 'digital_audio'],
-  broadcast: ['scheduling', 'broadcast_loudness', 'streaming'],
+  sound_engineer: ['loudness', 'eq', 'dynamics', 'stereo_imaging'],
+  dj: ['beatmatch', 'harmonic', 'set_building', 'set_dramaturgy'],
+  digger: ['key_notation', 'tempo', 'genres', 'ukrainian_scene'],
+  producer: ['arrangement', 'theory', 'digital_audio', 'ua_songwriting'],
+  broadcast: ['scheduling', 'broadcast_loudness', 'streaming', 'show_format'],
 }
+/** Super skills: the advanced skill of each role. Certified in all skills, super skill included = super agent. */
+export const SUPER_SKILLS: readonly string[] = ['stereo_imaging', 'set_dramaturgy', 'ukrainian_scene', 'ua_songwriting', 'show_format']
+export const isSuperSkill = (skill: string) => SUPER_SKILLS.includes(skill)
 /** Two-letter role code used in passport numbers. */
 export const ROLE_CODE: Record<AgentRole, string> = { sound_engineer: 'SE', dj: 'DJ', digger: 'DG', producer: 'PR', broadcast: 'BR' }
 /** English role titles: the passport's machine-readable zone and the MCP answers use them. */
@@ -108,6 +111,8 @@ export interface AgentProgress {
   overall: number
   certified: number
   fullyCertified: boolean
+  /** Every skill certified, the super skill included. */
+  superAgent: boolean
 }
 
 export function agentProgress(role: AgentRole, events: readonly TrainingEvent[]): AgentProgress {
@@ -123,6 +128,7 @@ export function agentProgress(role: AgentRole, events: readonly TrainingEvent[])
     overall: skills.reduce((s, p) => s + Math.min(p.xp, cap), 0) / (cap * skills.length),
     certified,
     fullyCertified: certified === skills.length,
+    superAgent: certified === skills.length,
   }
 }
 
@@ -243,6 +249,26 @@ export const LESSONS: Record<string, { title: string; text: string }> = {
   streaming: {
     title: 'Streaming: bitrate, bandwidth, storage',
     text: 'Size in MB = kbps × seconds ÷ 8 ÷ 1000: one hour at 128 kbps ≈ 57.6 MB, at 320 kbps ≈ 144 MB. Server upload needed = listeners × bitrate: 100 listeners at 128 kbps need 12.8 Mbps. Use 128–192 kbps MP3/AAC for radio streams and keep the master lossless.',
+  },
+  stereo_imaging: {
+    title: 'Super skill · Stereo image and mono compatibility',
+    text: 'Mid/Side: M = (L + R) / 2, S = (L − R) / 2; widening raises S, mono playback keeps only M. Two identical signals with one polarity-inverted cancel to silence in mono. A correlation meter reads +1 for mono, around 0 for wide uncorrelated sound and −1 for out-of-phase sound that will vanish on a club mono system. KOLAB club masters keep everything below ~120 Hz mono, put ethnic lead instruments (sopilka, trembita, vocals) in the centre and spread pads, reverbs and doubles to the sides.',
+  },
+  set_dramaturgy: {
+    title: 'Super skill · Set dramaturgy: a set nobody switches off',
+    text: 'A set is a story: intro (warm, 2–3 tracks) → build → first peak → breather → bigger peak → closing track people remember. Ramp tempo in small even steps (step = (end BPM − start BPM) ÷ number of mixes), walk the Camelot wheel one step at a time (+1 per mix) and save the +7 energy boost for a peak. Every 3–4 tracks give a surprise: a vocal, an acoustic ethnic break, a remix of a track the crowd knows. Long mixes over 16–32 bars keep the flow; never leave dead air. Write a time-stamped tracklist.',
+  },
+  ukrainian_scene: {
+    title: 'Super skill · The Ukrainian scene and roots',
+    text: 'Ethno-electronic references: ONUKA (Nata Zhyzhchenko, electro-folk with sopilka), Go_A (Eurovision 2021, "Shum"), Kalush Orchestra (won Eurovision 2022 with "Stefania"), DakhaBrakha (Kyiv quartet, "ethno chaos"), Jamala (won Eurovision 2016 with "1944"). Instruments: trembita (long wooden horn of the Hutsuls in the Carpathians), bandura (plucked string instrument of the kobzars), sopilka (fipple flute), tsymbaly (hammered dulcimer). "Shchedryk" by Mykola Leontovych became "Carol of the Bells". Study them for spirit and craft, never copy melodies or lyrics.',
+  },
+  ua_songwriting: {
+    title: 'Super skill · Ukrainian songwriting',
+    text: 'Folk forms: koliadka (Christmas carols), shchedrivka (New Year, Generous Eve songs), vesnianka (spring songs), hayivka (spring round dances), duma (epic recitative of the kobzars), kolomyika (dance song with 14-syllable lines split 4 + 4 + 6). The Ukrainian Dorian mode is Dorian with a raised 4th: on A it is A B C D# E F# G. Modern craft: a hook in the first 30 seconds, a chorus a child can sing back, concrete images (field, river, mother, road home) instead of slogans, one new idea per verse, a bridge that changes the angle. Lyrics are always original and in natural Ukrainian.',
+  },
+  show_format: {
+    title: 'Super skill · Show format and retention',
+    text: 'A show clock (hot clock) plans every hour: segments, music blocks, IDs and breaks. A cold open starts with the strongest moment before the intro; a bumper is a short clip into or out of a break; a stinger is a 1–3 s sound accent or station ID. Content time = show length − breaks. Retention rules: the hook lands in the first 15–30 s, every segment ends with a reason to stay (teaser of what is next), seasons have an arc and every episode ends with a small cliffhanger. Study public formats of big stations for structure only, then build KOLAB\'s own.',
   },
 }
 
@@ -534,6 +560,96 @@ const GENERATORS: Record<string, Gen[]> = {
       return mc(r, `Upload bandwidth to stream ${kbps} kbps to ${n} listeners directly?`, fmt(mbps, ' Mbps'), [fmt(kbps / 1000, ' Mbps'), fmt(mbps / 8, ' Mbps'), fmt(mbps * 8, ' Mbps')], `${n} × ${kbps} kbps = ${round(mbps)} Mbps.`)
     },
   ],
+  stereo_imaging: [
+    (r) => {
+      const L = pick(r, [0.2, 0.4, 0.6, 0.8, 1])
+      const R = pick(r, [0.2, 0.4, 0.6].filter((x) => x !== L))
+      const m = (L + R) / 2
+      const sd = (L - R) / 2
+      return mc(r, `Left = ${L}, right = ${R}. Mid value (M = (L + R) / 2)?`, String(round(m, 2)), [String(round(sd, 2)), String(round(L + R, 2)), String(round(L - R, 2)), String(round(m + 0.05, 2)), String(round(m - 0.05, 2))], `M = (${L} + ${R}) / 2 = ${round(m, 2)}.`)
+    },
+    (r) => mc(r, 'Two identical signals, one with inverted polarity, summed to mono. Result?', 'Silence: they cancel', ['Twice as loud', 'Wider stereo', 'No change'], 'Opposite polarity cancels completely in mono.'),
+    (r) => mc(r, 'A correlation meter reads −1. What does it mean?', 'Out of phase: the sound vanishes in mono', ['Perfect mono', 'Wide but mono-safe stereo', 'Clipping'], '+1 is mono, about 0 is wide, −1 is out of phase.'),
+    (r) => mc(r, 'In a KOLAB club master, what stays mono?', 'Everything below ~120 Hz', ['Everything above 5 kHz', 'Only the reverb', 'Nothing, wider is better'], 'Low end stays mono below about 120 Hz for club systems.'),
+  ],
+  set_dramaturgy: [
+    (r) => {
+      const a = pick(r, [118, 120, 122, 124])
+      const b = a + pick(r, [4, 6, 8, 10, 12])
+      const n = pick(r, [2, 4])
+      const step = (b - a) / n
+      return mc(r, `Ramp from ${a} to ${b} BPM over ${n} equal mixes. Step per mix?`, fmt(step, ' BPM'), [fmt(b - a, ' BPM'), fmt(step * 2, ' BPM'), fmt(step / 2, ' BPM'), fmt(step + 1, ' BPM')], `(${b} − ${a}) ÷ ${n} = ${round(step)} BPM.`)
+    },
+    (r) => {
+      const n = int(r, 1, 12)
+      const l = pick(r, ['A', 'B'] as const)
+      const k = pick(r, [2, 3, 4])
+      const end = wrap12(n + k)
+      return mc(r, `A set starts in ${n}${l} and moves +1 on the Camelot wheel per mix. Key after ${k} mixes?`, `${end}${l}`, [`${wrap12(n + k + 1)}${l}`, `${wrap12(n - k)}${l}`, `${end}${l === 'A' ? 'B' : 'A'}`], `${n}${l} + ${k} = ${end}${l} (wrapping 12 → 1).`)
+    },
+    (r) => mc(r, 'Where does the +7 "energy boost" key change belong in a set?', 'At a peak, used sparingly', ['On every mix', 'In the intro', 'Never: it clashes'], 'The +7 lift is a semitone up: save it for a peak.'),
+    (r) => mc(r, 'What keeps listeners from switching off a long set?', 'A surprise every 3–4 tracks and no dead air', ['The same energy for an hour', 'Long silences between tracks', 'Only unknown tracks'], 'Contrast and continuity: regular surprises, never silence.'),
+  ],
+  ukrainian_scene: [
+    (r) => {
+      const facts: [string, string][] = [
+        ['Which band represented Ukraine at Eurovision 2021 with "Shum"?', 'Go_A'],
+        ['Who won Eurovision 2022 with "Stefania"?', 'Kalush Orchestra'],
+        ['Which Kyiv quartet calls its style "ethno chaos"?', 'DakhaBrakha'],
+        ['Whose electro-folk project is ONUKA?', 'Nata Zhyzhchenko'],
+        ['Who won Eurovision 2016 with "1944"?', 'Jamala'],
+        ['Who composed "Shchedryk" ("Carol of the Bells")?', 'Mykola Leontovych'],
+      ]
+      const [q, right] = pick(r, facts)
+      return mc(r, q, right, ['Go_A', 'Kalush Orchestra', 'DakhaBrakha', 'Nata Zhyzhchenko', 'Jamala', 'Mykola Leontovych'].sort(() => r() - 0.5), `${right}.`)
+    },
+    (r) => {
+      const facts: [string, string][] = [
+        ['long wooden horn of the Hutsuls in the Carpathians', 'trembita'],
+        ['plucked string instrument of the kobzars', 'bandura'],
+        ['Ukrainian fipple flute', 'sopilka'],
+        ['hammered dulcimer', 'tsymbaly'],
+      ]
+      const [what, right] = pick(r, facts)
+      return mc(r, `Which instrument is the ${what}?`, right, facts.map(([, n]) => n), `The ${what} is the ${right}.`)
+    },
+  ],
+  ua_songwriting: [
+    (r) => {
+      const forms: [string, string][] = [
+        ['Christmas carols', 'koliadka'],
+        ['New Year (Generous Eve) songs', 'shchedrivka'],
+        ['spring songs', 'vesnianka'],
+        ['epic recitative songs of the kobzars', 'duma'],
+        ['dance songs with 14-syllable lines', 'kolomyika'],
+      ]
+      const [what, right] = pick(r, forms)
+      return mc(r, `Which Ukrainian folk form is ${what}?`, right, forms.map(([, n]) => n).sort(() => r() - 0.5), `${what}: ${right}.`)
+    },
+    (r) => mc(r, 'How is a kolomyika line built?', '14 syllables: 4 + 4 + 6', ['8 syllables: 4 + 4', '10 syllables: 5 + 5', '12 syllables: 6 + 6'], 'A kolomyika line has 14 syllables split 4 + 4 + 6.'),
+    (r) => mc(r, 'The Ukrainian Dorian mode differs from Dorian by…', 'a raised 4th degree', ['a lowered 2nd degree', 'a raised 7th degree', 'a lowered 5th degree'], 'Ukrainian Dorian = Dorian with a raised 4th.'),
+    (r) => mc(r, 'Ukrainian Dorian on A?', 'A B C D# E F# G', ['A B C D E F# G', 'A B C D E F G', 'A Bb C D E F G'], 'A Dorian (A B C D E F# G) with D raised to D#.'),
+  ],
+  show_format: [
+    (r) => {
+      const len = pick(r, [30, 60, 90, 120])
+      const k = pick(r, [2, 3, 4])
+      const sec = pick(r, [60, 90, 120])
+      const content = len - (k * sec) / 60
+      return mc(r, `A ${len}-minute show has ${k} breaks of ${sec} s. Minutes of content?`, fmt(content, ' min'), [fmt(len - k, ' min'), fmt(len - (k * sec) / 30, ' min'), fmt(len, ' min'), fmt(content - 1, ' min')], `${len} − ${k} × ${sec} s = ${round(content)} min.`)
+    },
+    (r) => {
+      const terms: [string, string][] = [
+        ['A show that starts with its strongest moment before the intro', 'Cold open'],
+        ['A short clip leading into or out of a break', 'Bumper'],
+        ['A 1–3 s sound accent or station ID', 'Stinger'],
+        ['The plan of segments, music and breaks for each hour', 'Show clock'],
+      ]
+      const [what, right] = pick(r, terms)
+      return mc(r, `${what} is called…`, right, terms.map(([, n]) => n).sort(() => r() - 0.5), `${right}: ${what.toLowerCase()}.`)
+    },
+    (r) => mc(r, 'When should the hook of an episode land?', 'In the first 15–30 seconds', ['After 5 minutes', 'At the very end', 'It does not matter'], 'Listeners decide fast: hook in the first 15–30 s.'),
+  ],
 }
 
 export const hasExam = (skill: string) => skill in GENERATORS
@@ -585,3 +701,63 @@ export function decodeTicket(s: string): { skill: string; seed: number; at: numb
   return { skill: m[1], seed: parseInt(m[2], 36), at: parseInt(m[3], 36), agent: m[4] }
 }
 export const TICKET_TTL_MS = 2 * 3_600_000
+
+// ---------- playbooks ----------
+
+/** Working method for each role: what a super agent does, step by step, and its quality bar. */
+export const PLAYBOOKS: Record<AgentRole, { mission: string; workflow: string[]; quality: string[] }> = {
+  sound_engineer: {
+    mission: 'Make every KOLAB release translate on club systems, phones and radio without losing its soul.',
+    workflow: [
+      'Read the track facts with list_tracks (BPM, key, length) and the owner notes in my_passport.',
+      'Pick the target: club −9 LUFS, streaming/radio −14 LUFS; true peak never above −1 dBTP.',
+      'Check the low end is mono below ~120 Hz and ethnic leads and vocals sit in the centre.',
+      'Write the mastering plan: EQ moves (cut narrow, boost wide), compression ratio and gain reduction, multiband, limiter.',
+      'Report numbers before and after; flag anything the master cannot fix and send it back to the producer.',
+    ],
+    quality: ['No clipping, no harsh 5–8 kHz', 'Mono-safe (correlation above 0)', 'Album tracks within 1 LU of each other'],
+  },
+  dj: {
+    mission: 'Build sets nobody switches off: a story with peaks, breathers and surprises.',
+    workflow: [
+      'Collect candidates with list_tracks (scope public or mine) and group them by BPM and Camelot key.',
+      'Draw the arc: intro → build → first peak → breather → bigger peak → closing track.',
+      'Order tracks by small tempo steps and +1 Camelot moves; keep the +7 energy boost for a peak.',
+      'Put a surprise every 3–4 tracks: vocal, acoustic ethnic break, remix of a known track.',
+      'Save the set with create_set: title, description, time-stamped tracklist.',
+    ],
+    quality: ['No key clashes', 'Tempo jumps under 3 %', 'Every set has a story you can tell in one sentence'],
+  },
+  digger: {
+    mission: 'Know every track in the library and find the ones that make a set or an album special.',
+    workflow: [
+      'Scan list_tracks; fix missing or doubled-time BPM and tag every key in Camelot with update_track.',
+      'Label genre, mood, energy (1–10) and vocal/instrumental in the description you report.',
+      'Map the Ukrainian roots: which tracks carry trembita, sopilka, bandura or folk vocals.',
+      'Suggest crates for the DJ and references for the producer; never copy other artists\' melodies or lyrics.',
+    ],
+    quality: ['100 % of tracks have BPM and key', 'Half/double-time errors fixed', 'Each crate has a purpose'],
+  },
+  producer: {
+    mission: 'Write original Ukrainian music with authentic roots and a modern hook.',
+    workflow: [
+      'Start from the season brief: style, mood, tempo range and the story of the album.',
+      'For each track write: title, BPM, key (Camelot), structure in bars, instruments, and original Ukrainian lyrics.',
+      'Use folk forms on purpose (kolomyika rhythm, vesnianka imagery, Ukrainian Dorian colour) and say why.',
+      'Write the generation prompt: genre, tempo, key, instruments, vocal type and mood, with no artist names.',
+      'Hand finished tracks to the sound engineer and the tracklist to the DJ.',
+    ],
+    quality: ['Hook in the first 30 s', 'Lyrics original, natural Ukrainian, concrete images', 'No two tracks in an album sound alike'],
+  },
+  broadcast: {
+    mission: 'Turn KOLAB music into shows and seasons people wait for.',
+    workflow: [
+      'Design the show clock: segments, music blocks, IDs, breaks; content time = length − breaks.',
+      'Open with a cold open or a strong first track; hook within 15–30 s.',
+      'End every segment with a teaser and every episode with a small cliffhanger; give each season an arc.',
+      'Put shows on air with create_show (ISO 8601 times, no overlaps, up to 12 h) and check radio_schedule.',
+      'Study public formats of big stations for structure only; build KOLAB\'s own sound and voice.',
+    ],
+    quality: ['No dead air', 'Every episode has a hook, a peak and a teaser', 'Schedule announced a day ahead'],
+  },
+}

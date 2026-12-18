@@ -10,6 +10,7 @@ import {
   agentProgress,
   mrzLines,
   passportNo,
+  isSuperSkill,
   ROLES,
   type AgentProgress,
   type AgentRole,
@@ -124,6 +125,11 @@ function PassportDoc({ agent, progress }: { agent: Agent; progress: AgentProgres
           <div className="rounded-md px-2 py-0.5 text-[10px] font-black uppercase" style={{ background: color, color: '#0a0b10' }} data-testid="passport-rank">
             {tr(t, `rank_${progress.rank}`)}
           </div>
+          {progress.superAgent && (
+            <div className="rounded-md bg-gradient-to-r from-[#ffd24a] to-[#ff8a00] px-2 py-0.5 text-[10px] font-black text-ink" data-testid="super-badge">
+              ★ {t.agSuper}
+            </div>
+          )}
         </div>
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
           <Field label={t.agName} testid="passport-name">{agent.name}</Field>
@@ -160,7 +166,14 @@ function SkillRow({ agent, s }: { agent: Agent; s: SkillProgress }) {
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-lg bg-panel2 px-3 py-2" data-testid={`skill-${s.skill}`}>
       <div className="flex min-w-0 items-center gap-2">
-        <div className="min-w-0 flex-1 truncate text-sm font-bold">{skillName(t, s.skill)}</div>
+        <div className="min-w-0 flex-1 truncate text-sm font-bold">
+          {isSuperSkill(s.skill) && (
+            <span className="mr-1 text-[#ffd24a]" title={t.agSuperSkill}>
+              ★
+            </span>
+          )}
+          {skillName(t, s.skill)}
+        </div>
         <span className="font-mono text-xs" style={{ color }}>
           {t.agLevel} {s.level}
         </span>
@@ -324,6 +337,7 @@ function AgentDetail({ agent, events, onClose }: { agent: Agent; events: Trainin
           <PassportDoc agent={agent} progress={progress} />
           <div className="flex flex-col gap-2">
             <h3 className="text-xs font-black uppercase tracking-widest text-muted">{t.agSkills}</h3>
+            {!progress.superAgent && <p className="text-[11px] text-muted">{t.agSuperHint}</p>}
             <ul className="flex flex-col gap-2">
               {progress.skills.map((s) => (
                 <SkillRow key={s.skill} agent={agent} s={s} />
@@ -357,8 +371,11 @@ function AgentCard({ agent, events, onOpen }: { agent: Agent; events: TrainingEv
           <div className="truncate text-xs text-muted">{roleName(t, agent.role)}</div>
           <div className="truncate font-mono text-[10px] text-muted">{passportNo(agent.role, agent.serial)}</div>
         </div>
-        <span className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black uppercase" style={{ background: color, color: '#0a0b10' }}>
-          {tr(t, `rank_${p.rank}`)}
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <span className="rounded-md px-2 py-0.5 text-[10px] font-black uppercase" style={{ background: color, color: '#0a0b10' }}>
+            {tr(t, `rank_${p.rank}`)}
+          </span>
+          {p.superAgent && <span className="rounded-md bg-gradient-to-r from-[#ffd24a] to-[#ff8a00] px-2 py-0.5 text-[10px] font-black text-ink">★ {t.agSuper}</span>}
         </span>
       </div>
       <div className="flex flex-col gap-1">
@@ -372,6 +389,7 @@ function AgentCard({ agent, events, onOpen }: { agent: Agent; events: TrainingEv
         {p.skills.map((s) => (
           <span key={s.skill} className="rounded px-1.5 py-0.5 text-[10px]" style={s.certified ? { background: color + '33', color } : { background: '#1b2033', color: '#8a94b0' }}>
             {s.certified ? '✓ ' : ''}
+            {isSuperSkill(s.skill) ? '★ ' : ''}
             {skillName(t, s.skill)} · {t.agLevel} {s.level}
           </span>
         ))}

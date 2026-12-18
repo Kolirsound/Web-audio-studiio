@@ -197,9 +197,9 @@ describe('MCP', () => {
   })
   it('lists only the tools the key may use', async () => {
     const all = (await (await rpc('tools/list')).json()).result.tools.map((t: { name: string }) => t.name)
-    expect(all).toEqual(['whoami', 'list_tracks', 'update_track', 'list_sets', 'create_set', 'radio_schedule', 'create_show', 'my_passport', 'get_lesson', 'start_exam', 'submit_exam'])
+    expect(all).toEqual(['whoami', 'list_tracks', 'update_track', 'list_sets', 'create_set', 'radio_schedule', 'create_show', 'my_passport', 'get_lesson', 'get_playbook', 'start_exam', 'submit_exam'])
     const read = (await (await rpc('tools/list', undefined, READ_KEY)).json()).result.tools.map((t: { name: string }) => t.name)
-    expect(read).toEqual(['whoami', 'list_tracks', 'list_sets', 'radio_schedule', 'my_passport', 'get_lesson', 'start_exam', 'submit_exam'])
+    expect(read).toEqual(['whoami', 'list_tracks', 'list_sets', 'radio_schedule', 'my_passport', 'get_lesson', 'get_playbook', 'start_exam', 'submit_exam'])
     const listener = (await (await rpc('tools/list', undefined, LISTENER_KEY)).json()).result.tools.map((t: { name: string }) => t.name)
     expect(listener).not.toContain('create_show')
   })

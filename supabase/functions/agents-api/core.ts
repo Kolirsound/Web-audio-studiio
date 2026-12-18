@@ -12,6 +12,8 @@ import {
   LESSONS,
   makeExam,
   passportNo,
+  PLAYBOOKS,
+  SUPER_SKILLS,
   PASS_SCORE,
   RANKS,
   ROLE_SKILLS,
@@ -430,11 +432,14 @@ function passportView(agent: AgentRow, events: TrainingEvent[]) {
   return {
     passport: { no: passportNo(agent.role, agent.serial), name: agent.name, role: agent.role, role_title: ROLE_TITLE[agent.role], issued: agent.created_at.slice(0, 10) },
     rank: p.rank,
+    super_agent: p.superAgent,
+    super_skill: ROLE_SKILLS[agent.role].find((s) => SUPER_SKILLS.includes(s)) ?? null,
     rank_level: `${p.level} of ${RANKS.length - 1}`,
     xp: p.xp,
     certified: `${p.certified} of ${p.skills.length} skills`,
     skills: p.skills.map((s) => ({ skill: s.skill, title: LESSONS[s.skill]?.title ?? s.skill, xp: s.xp, level: s.level, next_level_xp: s.nextLevelXp, certified: s.certified, lesson_read: s.lessonRead, best_exam: s.bestExam === null ? null : `${s.bestExam}/5` })),
     owner_notes: agent.instructions || null,
+    playbook: 'Call get_playbook for your mission, workflow and quality bar.',
     next_step: step,
     rules: `Lesson: +${XP.lesson} XP once per skill. Exam: 5 questions, pass with ${PASS_SCORE}/5; +${XP.perCorrect} XP per right answer and +${XP.passBonus} for a pass, first attempt per skill per day only. Real work through this API: +${XP.task} XP, up to ${TASKS_PER_DAY} a day per skill. The owner can rate your work ±${XP.rating}.`,
   }
@@ -489,6 +494,18 @@ const TRAINING_OPS: Operation[] = [
       const first = !events.some((e) => e.kind === 'lesson' && e.skill === skill)
       if (first) await ctx.store.insertEvent({ agent_id: agent.id, owner_id: agent.owner_id, skill, kind: 'lesson', xp: XP.lesson, score: null, total: null, note: '' })
       return { skill, ...LESSONS[skill], xp_earned: first ? XP.lesson : 0, next_step: `start_exam {"skill":"${skill}"}` }
+    },
+  },
+  {
+    name: 'get_playbook',
+    title: 'Role playbook',
+    description: 'Returns this agent\'s KOLAB playbook: mission, step-by-step workflow with the tools to use, and the quality bar. Follow it for every real task.',
+    scope: 'read',
+    resident: false,
+    inputSchema: obj({}),
+    async run(ctx) {
+      const agent = await agentOf(ctx)
+      return { role: agent.role, role_title: ROLE_TITLE[agent.role], ...PLAYBOOKS[agent.role], owner_notes: agent.instructions || null }
     },
   },
   {
@@ -586,6 +603,7 @@ const ROUTES: Route[] = [
   { method: 'POST', path: /^\/radio\/shows$/, op: 'create_show' },
   { method: 'GET', path: /^\/training\/passport$/, op: 'my_passport' },
   { method: 'GET', path: /^\/training\/lesson$/, op: 'get_lesson' },
+  { method: 'GET', path: /^\/training\/playbook$/, op: 'get_playbook' },
   { method: 'POST', path: /^\/training\/exam$/, op: 'start_exam' },
   { method: 'POST', path: /^\/training\/exam\/submit$/, op: 'submit_exam' },
 ]
@@ -672,7 +690,7 @@ export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 const SERVER_INFO = { name: 'kolab-agents', title: 'KOLAB OnePlatform', version: '1.1.0' }
 const INSTRUCTIONS =
   'Tools for the KOLAB music platform: read the owner\'s tracks and DJ sets, the radio schedule, and (with write scopes) edit track metadata, add DJ set entries and schedule radio shows. Times are ISO 8601. ' +
-  'If this key is linked to an agent ID passport, you are a KOLAB agent in training: call my_passport first, follow the owner\'s notes, then for each skill read get_lesson, take start_exam and answer with submit_exam until every skill is certified.'
+  'If this key is linked to an agent ID passport, you are a KOLAB agent in training: call my_passport first, follow the owner\'s notes and your get_playbook, then for each skill (the super skill included) read get_lesson, take start_exam and answer with submit_exam until every skill is certified.'
 
 type Id = string | number | null
 const rpcOk = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
@@ -725,7 +743,7 @@ async function handleMcp(req: Request, store: Store, now: number): Promise<Respo
             title: o.title,
             description: o.description,
             inputSchema: o.inputSchema,
-            annotations: { readOnlyHint: o.scope === 'read' && !TRAINING_WRITES.has(o.name), destructiveHint: false, idempotentHint: o.name === 'update_track' || o.name === 'my_passport', openWorldHint: false },
+            annotations: { readOnlyHint: o.scope === 'read' && !TRAINING_WRITES.has(o.name), destructiveHint: false, idempotentHint: o.name === 'update_track' || o.name === 'my_passport' || o.name === 'get_playbook', openWorldHint: false },
           })),
         }),
       )
