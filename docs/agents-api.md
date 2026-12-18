@@ -50,7 +50,7 @@ Errors: `{"error": {"code", "message"}}` with 400, 401, 403, 404, 409.
 ## Agent training and ID passports
 
 In the **Agents** tab the owner issues an ID passport to each AI agent (roles: Sound Engineer, DJ, Digger,
-Producer, Broadcast Director; four skills each, the fourth is the role's super skill ★) and links one agent key to it. A key with a passport trains
+Producer, Broadcast Director, Marketer, Social Media Promoter, Radio DJ, Video Director, Cover Designer; four skills each, the fourth is the role's super skill ★) and links one agent key to it. A key with a passport trains
 through these tools (all need only `read`):
 
 | Tool | REST | What it does |

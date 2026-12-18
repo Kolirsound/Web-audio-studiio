@@ -31,7 +31,7 @@ describe('curriculum', () => {
       expect(LESSONS[s]?.text.length, s).toBeGreaterThan(100)
       expect(hasExam(s), s).toBe(true)
     }
-    expect(ROLES).toHaveLength(5)
+    expect(ROLES).toHaveLength(10)
     for (const r of ROLES) expect(PLAYBOOKS[r].workflow.length, r).toBeGreaterThan(3)
     expect(SUPER_SKILLS.every((s) => ALL_SKILLS.includes(s))).toBe(true)
   })

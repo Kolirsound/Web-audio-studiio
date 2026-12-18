@@ -18,7 +18,18 @@ import {
   type TrainingEvent,
 } from '../../../supabase/functions/agents-api/training.ts'
 
-const ROLE_COLOR: Record<AgentRole, string> = { sound_engineer: '#00f0ff', dj: '#ff2a85', digger: '#ffb020', producer: '#9b5cff', broadcast: '#2bd67b' }
+const ROLE_COLOR: Record<AgentRole, string> = {
+  sound_engineer: '#00f0ff',
+  dj: '#ff2a85',
+  digger: '#ffb020',
+  producer: '#9b5cff',
+  broadcast: '#2bd67b',
+  marketer: '#ff6b3d',
+  smm: '#ff3d6e',
+  radio_dj: '#3da5ff',
+  video_director: '#e5e04a',
+  cover_designer: '#ff8ad8',
+}
 
 const tr = (t: Strings, key: string) => (t as Record<string, string>)[key] ?? key
 const roleName = (t: Strings, r: AgentRole) => tr(t, `role_${r}`)
@@ -56,6 +67,37 @@ function Glyph({ role }: { role: AgentRole }) {
         <>
           <circle cx="12" cy="9" r="2" />
           <path d="M8 5a6 6 0 0 0 0 8M16 5a6 6 0 0 1 0 8M5 2.5a10 10 0 0 0 0 13M19 2.5a10 10 0 0 1 0 13M12 11v10M9 21h6" />
+        </>
+      )
+    case 'marketer':
+      return <path d="M3 20h18M5 17l5-5 3 3 6-7M15 8h4v4" />
+    case 'smm':
+      return (
+        <>
+          <path d="M4 5h16v11H10l-4 4v-4H4z" />
+          <path d="M9 10.5l2 1.5 4-3" />
+        </>
+      )
+    case 'radio_dj':
+      return (
+        <>
+          <rect x="9" y="2.5" width="6" height="11" rx="3" />
+          <path d="M5.5 10a6.5 6.5 0 0 0 13 0M12 16.5V21M8.5 21h7" />
+        </>
+      )
+    case 'video_director':
+      return (
+        <>
+          <rect x="2.5" y="7" width="13" height="10" rx="1.5" />
+          <path d="M15.5 10.5l6-3.5v10l-6-3.5" />
+          <path d="M7.5 10v4l3-2z" />
+        </>
+      )
+    case 'cover_designer':
+      return (
+        <>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path d="M12 6l2 4 4 .5-3 3 .8 4.5-3.8-2-3.8 2 .8-4.5-3-3 4-.5z" />
         </>
       )
   }

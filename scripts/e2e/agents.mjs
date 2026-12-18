@@ -108,8 +108,9 @@ try {
   await page.getByTestId('profile').waitFor({ timeout: 10000 })
   await page.getByTestId('tab-agents').click()
   await page.getByTestId('issue-team').click()
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid^=agent-card-]').length === 5)
-  check(db.agents.length === 5 && new Set(db.agents.map((a) => a.role)).size === 5, 'one click issues five passports, one per role')
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid^=agent-card-]').length === 10)
+  check(db.agents.length === 10 && new Set(db.agents.map((a) => a.role)).size === 10, 'one click issues ten passports, one per role')
+  check((await page.getByTestId('agent-card-cover_designer').textContent()).includes('KLB-CD-0000'), 'new roles (cover designer) get passports too')
   check((await page.getByTestId('agent-card-digger').textContent()).includes('KLB-DG-0000'), 'each card shows its passport number')
 
   // The digger has trained: lessons, a passed and a failed exam, real tagging work.
@@ -168,13 +169,13 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-testid=agent-detail]')?.textContent.includes('Выпускающий') || document.querySelector('[data-testid=agent-detail]')?.textContent.includes('Broadcast'))
   await page.getByTestId('agent-delete').click()
   await page.getByTestId('agent-delete').click()
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid^=agent-card-]').length === 4)
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid^=agent-card-]').length === 9)
   check(!db.agents.some((a) => a.id === br.id), 'passport deleted after a second confirming press')
 
   await page.getByTestId('new-agent-role').selectOption('producer')
   await page.getByTestId('new-agent-name').fill('Beat Smith')
   await page.getByTestId('new-agent-create').click()
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid^=agent-card-]').length === 5)
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid^=agent-card-]').length === 10)
   check(db.agents.some((a) => a.role === 'producer' && a.name === 'Beat Smith'), 'a new agent can be added by role and name')
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`)
   console.log(`AGENTS E2E OK: ${ok} checks. Screenshots in ${OUT}`)

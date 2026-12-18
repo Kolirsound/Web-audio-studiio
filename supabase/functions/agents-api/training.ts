@@ -2,7 +2,7 @@
 // Agent training: roles, skills, lessons, auto-graded exams, XP, levels and the ID passport.
 // Pure TypeScript, no imports: shared by the agents-api edge function (Deno) and the web app.
 
-export const ROLES = ['sound_engineer', 'dj', 'digger', 'producer', 'broadcast'] as const
+export const ROLES = ['sound_engineer', 'dj', 'digger', 'producer', 'broadcast', 'marketer', 'smm', 'radio_dj', 'video_director', 'cover_designer'] as const
 export type AgentRole = (typeof ROLES)[number]
 
 export const ROLE_SKILLS: Record<AgentRole, readonly string[]> = {
@@ -11,14 +11,25 @@ export const ROLE_SKILLS: Record<AgentRole, readonly string[]> = {
   digger: ['key_notation', 'tempo', 'genres', 'ukrainian_scene'],
   producer: ['arrangement', 'theory', 'digital_audio', 'ua_songwriting'],
   broadcast: ['scheduling', 'broadcast_loudness', 'streaming', 'show_format'],
+  marketer: ['audience', 'release_strategy', 'branding', 'music_business'],
+  smm: ['youtube', 'streaming_platforms', 'content_calendar', 'viral_growth'],
+  radio_dj: ['on_air', 'segue', 'mic_technique', 'live_show'],
+  video_director: ['shot_grammar', 'edit_rhythm', 'video_formats', 'music_video'],
+  cover_designer: ['composition', 'artwork_specs', 'color_type', 'visual_identity'],
 }
 /** Super skills: the advanced skill of each role. Certified in all skills, super skill included = super agent. */
-export const SUPER_SKILLS: readonly string[] = ['stereo_imaging', 'set_dramaturgy', 'ukrainian_scene', 'ua_songwriting', 'show_format']
+export const SUPER_SKILLS: readonly string[] = ['stereo_imaging', 'set_dramaturgy', 'ukrainian_scene', 'ua_songwriting', 'show_format', 'music_business', 'viral_growth', 'live_show', 'music_video', 'visual_identity']
 export const isSuperSkill = (skill: string) => SUPER_SKILLS.includes(skill)
 /** Two-letter role code used in passport numbers. */
-export const ROLE_CODE: Record<AgentRole, string> = { sound_engineer: 'SE', dj: 'DJ', digger: 'DG', producer: 'PR', broadcast: 'BR' }
+export const ROLE_CODE: Record<AgentRole, string> = {
+  sound_engineer: 'SE', dj: 'DJ', digger: 'DG', producer: 'PR', broadcast: 'BR',
+  marketer: 'MK', smm: 'SM', radio_dj: 'RD', video_director: 'VD', cover_designer: 'CD',
+}
 /** English role titles: the passport's machine-readable zone and the MCP answers use them. */
-export const ROLE_TITLE: Record<AgentRole, string> = { sound_engineer: 'Sound Engineer', dj: 'DJ', digger: 'Digger', producer: 'Producer', broadcast: 'Broadcast Director' }
+export const ROLE_TITLE: Record<AgentRole, string> = {
+  sound_engineer: 'Sound Engineer', dj: 'DJ', digger: 'Digger', producer: 'Producer', broadcast: 'Broadcast Director',
+  marketer: 'Marketer', smm: 'Social Media Promoter', radio_dj: 'Radio DJ', video_director: 'Video Director', cover_designer: 'Cover Designer',
+}
 
 export const ALL_SKILLS = [...new Set(Object.values(ROLE_SKILLS).flat())]
 export const isRole = (r: unknown): r is AgentRole => typeof r === 'string' && (ROLES as readonly string[]).includes(r)
@@ -270,6 +281,86 @@ export const LESSONS: Record<string, { title: string; text: string }> = {
     title: 'Super skill · Show format and retention',
     text: 'A show clock (hot clock) plans every hour: segments, music blocks, IDs and breaks. A cold open starts with the strongest moment before the intro; a bumper is a short clip into or out of a break; a stinger is a 1–3 s sound accent or station ID. Content time = show length − breaks. Retention rules: the hook lands in the first 15–30 s, every segment ends with a reason to stay (teaser of what is next), seasons have an arc and every episode ends with a small cliffhanger. Study public formats of big stations for structure only, then build KOLAB\'s own.',
   },
+  audience: {
+    title: 'Audience and ad metrics',
+    text: 'Know who listens before you spend: age, city, platform, when they listen, what else they play. Describe 2–3 personas. Ad metrics: CTR = clicks ÷ impressions × 100 %; CPM = spend ÷ impressions × 1000 (cost per thousand views); CPC = spend ÷ clicks; conversion rate = actions ÷ clicks × 100 %. Test small budgets on two audiences, keep the one with the lower cost per real action (follow, pre-save, stream).',
+  },
+  release_strategy: {
+    title: 'Release strategy',
+    text: 'Plan backwards from release day. Deliver to the distributor 3–4 weeks ahead; pitch one unreleased track to Spotify editorial in Spotify for Artists at least 7 days before release, which also puts it in followers\' Release Radar. New music comes out worldwide on Fridays. Waterfall: 2–3 singles before the album, each re-used on the album, so streams add up. Pre-save campaign starts 2–3 weeks before; content (teasers, Shorts, behind the scenes) runs before and 2–4 weeks after.',
+  },
+  branding: {
+    title: 'Brand and positioning',
+    text: 'A brand is the promise a listener remembers: one sentence of positioning (for whom, what, why different), a tone of voice, a visual system (logo, colours, type) and repeated signature elements (a sonic logo, a recurring ornament). Consistency beats volume: the same name, avatar and bio on every platform. KOLAB: modern Ukrainian roots: ethnic instruments, original Ukrainian lyrics, club-grade sound.',
+  },
+  music_business: {
+    title: 'Super skill · Music business and rights',
+    text: 'Every song has two copyrights: the composition (melody + lyrics, publishing) and the master recording (the sound recording). Identifiers: ISRC identifies a recording, UPC/EAN identifies a release (single or album), ISWC identifies a composition. A distributor delivers releases to Spotify, Apple Music, YouTube Music and others and pays master royalties; collecting societies pay performance royalties to authors. Since 2024 Spotify pays recording royalties only to tracks with at least 1,000 streams in the last 12 months. Revenue estimate = streams × per-stream rate. For AI tools check each model licence for commercial use and keep prompts and files as proof of authorship.',
+  },
+  youtube: {
+    title: 'YouTube and YouTube Music',
+    text: 'Thumbnail 1280 × 720 (16:9); click-through rate and average view duration drive recommendations. Chapters: timestamps in the description, the first at 0:00, at least three, each at least 10 s long. YouTube Partner Program: 1,000 subscribers plus 4,000 public watch hours in 12 months, or 1,000 subscribers plus 10 million Shorts views in 90 days. Distributors deliver audio to YouTube Music as Art Tracks; an Official Artist Channel merges the artist channel and the topic channel.',
+  },
+  streaming_platforms: {
+    title: 'Spotify and streaming platforms',
+    text: 'Spotify for Artists: pitch one unreleased song at least 7 days before release; Canvas is a 3–8 second looping vertical (9:16) video on the track; Release Radar is a personal playlist of new releases from followed artists, updated on Fridays. Algorithmic playlists react to saves, playlist adds, repeat listens and low skip rates, so the first 30 seconds matter. Keep artist profile, photo and bio up to date on every platform.',
+  },
+  content_calendar: {
+    title: 'Content calendar and engagement',
+    text: 'Plan content in pillars (music, behind the scenes, education, community) and a weekly rhythm you can keep. Engagement rate = (likes + comments + shares) ÷ followers × 100 %. Reuse one idea in several formats: a clip → a Short/Reel/TikTok → a post → a story. Post when the audience is online (check analytics), answer comments in the first hour, and measure every week: reach, engagement, followers gained, link clicks.',
+  },
+  viral_growth: {
+    title: 'Super skill · Growth and virality',
+    text: 'Short vertical video (9:16, 1080 × 1920) is the growth engine. The hook lands in the first 1–3 seconds: movement, a face, a bold line of text or the strongest sound. Retention is the main signal: a viewer who rewatches is worth more than a like. Use one idea per video, a loop that ends where it began, captions (many watch muted) and a call to action that asks for one thing. Invite user-generated content (a dance, a sound to reuse), test two thumbnails or hooks, double down on what holds viewers. Never buy fake views: platforms remove them and punish reach.',
+  },
+  on_air: {
+    title: 'On air: talk-ups, IDs and back-announces',
+    text: 'A talk-up is speech over the instrumental intro of a song that ends exactly at the post, the moment the vocal starts. A back-announce names what just played; a station ID says who you are listening to; a liner is a short scripted line about the station or show. Broadcast speech runs about 150 words per minute (2.5 words per second), so a 10 s intro fits about 25 words. One thought per break, speak to one listener, smile in the voice.',
+  },
+  segue: {
+    title: 'Segues and the flow of radio',
+    text: 'A segue goes from one song straight into the next with no talk. Match energy first, then tempo and key: Camelot neighbours (±1 or A↔B) blend best. Crossfade length = overlap time; a cold ending needs a hard cut or a jingle. Sweepers and stingers (1–3 s) glue songs of different genres. Never leave dead air: radio silence of more than a few seconds makes listeners switch.',
+  },
+  mic_technique: {
+    title: 'Microphone technique',
+    text: 'Keep a steady distance of about a fist (10–15 cm) and speak slightly across the capsule to avoid plosives (P and B pops); a pop filter helps. Close to a directional mic the bass rises: the proximity effect. Music is ducked under the voice by roughly 10–15 dB so speech stays clear. Watch the meters: peaks around −6 dBFS leave headroom; never clip.',
+  },
+  live_show: {
+    title: 'Super skill · Running a live radio show',
+    text: 'A live show follows the hot clock but feels spontaneous: prepare 3 talking points per break and use one. Engage listeners: requests, shout-outs, polls, chat messages read on air. Time Spent Listening (TSL) = total listening hours ÷ number of listeners; raise it with teasers ("after the next song…") and recurring features at fixed times. Always have a backup: an emergency playlist for dead air. Play only music KOLAB has the rights to air.',
+  },
+  shot_grammar: {
+    title: 'Shot grammar',
+    text: 'Shot sizes: extreme wide (place), wide (whole body in the space), medium (waist up), close-up (face), extreme close-up (eyes, hands, an instrument string). The 180-degree rule: keep the camera on one side of the line between two subjects so left and right stay consistent. Rule of thirds: put the subject on the third lines, not dead centre. Cut on action: cut in the middle of a movement so the edit hides.',
+  },
+  edit_rhythm: {
+    title: 'Editing to the beat',
+    text: 'One beat lasts 60 ÷ BPM seconds; at 120 BPM a beat is 0.5 s and a 4/4 bar is 2 s. Frames per beat = fps × 60 ÷ BPM: at 25 fps and 125 BPM a beat is 12 frames. Cut on downbeats for drive, every bar or two for calm parts, double the cutting rate in the chorus or drop. Change shot size at section changes (verse → chorus) so the viewer feels the song structure.',
+  },
+  video_formats: {
+    title: 'Video formats',
+    text: 'YouTube video: 16:9, 1920 × 1080 (or 3840 × 2160). Shorts, Reels and TikTok: 9:16, 1080 × 1920. Spotify Canvas: 9:16, 3–8 s loop. Square posts: 1:1, 1080 × 1080. Frame rates: 24 fps (film look), 25 fps (Europe/PAL), 30 or 60 fps (smooth web video). Export H.264 or H.265 MP4 with AAC audio; keep the master audio from the studio, never re-record it from speakers.',
+  },
+  music_video: {
+    title: 'Super skill · Making a music video',
+    text: 'Types: performance (the artist plays), narrative (a story), conceptual (images and metaphors), lyric video (animated words). Workflow: treatment (one page: idea, mood, references, palette) → storyboard shot by shot against the song structure → shoot or generate → edit to the beat → colour grade → export per platform. AI video models make short clips (5–10 s): keep one character look, one palette and one lens style across all prompts, and stitch clips on beats. Imagery must be original: no other artists\' faces, logos or copyrighted characters.',
+  },
+  composition: {
+    title: 'Cover composition',
+    text: 'A cover is seen first as a tiny square in a playlist (often around 60–100 px), so it needs one clear focal point, strong contrast and few elements. Use the rule of thirds or a bold centred symbol; leave breathing space at the edges. Text must be readable at thumbnail size or left out. Test: shrink to 64 px and squint: if you still know what it is, it works.',
+  },
+  artwork_specs: {
+    title: 'Artwork specifications',
+    text: 'Streaming cover art: square 1:1, recommended 3000 × 3000 px, RGB, JPG or PNG; no URLs, social handles, prices or platform logos on the cover; the artist name and title on the cover must match the release metadata. YouTube thumbnail: 1280 × 720. Print at 300 dpi: size in inches = pixels ÷ 300, so 3000 px prints at 10 inches (25.4 cm).',
+  },
+  color_type: {
+    title: 'Colour and typography',
+    text: 'On the colour wheel complementary colours sit 180° apart (blue ↔ orange), analogous colours sit next to each other (calm), a triad is three colours 120° apart (lively). Warm colours (red, orange, yellow) feel energetic, cool colours (blue, green, violet) feel calm. Ukraine\'s flag is blue over yellow. Typography: at most two typefaces, a clear hierarchy (title > artist > details), high contrast between text and background.',
+  },
+  visual_identity: {
+    title: 'Super skill · Visual identity of a series',
+    text: 'A series (season, album, single) needs a system: a fixed grid and logo place, one palette per season, a numbering system (S1 · A3) and a recurring motif. Ukrainian visual roots: vyshyvanka embroidery ornaments, the rushnyk (embroidered ritual towel), pysanka (decorated Easter eggs) and Petrykivka decorative painting, inscribed by UNESCO as intangible cultural heritage in 2013. Draw new ornaments inspired by them rather than copying a specific piece. Every cover must be original: no stock photos without licence, no other artists\' artwork.',
+  },
 }
 
 // ---------- exams ----------
@@ -327,6 +418,13 @@ const GENRES: [string, number][] = [
 ]
 
 type Gen = (r: R) => Question
+
+/** A "which one is…" question from a fact list: the other facts' answers are the distractors. */
+function quiz(r: R, facts: readonly [string, string][], ask: (what: string) => string): Question {
+  const [what, right] = pick(r, facts)
+  const others = facts.map(([, a]) => a).filter((a) => a !== right).sort(() => r() - 0.5)
+  return mc(r, ask(what), right, others, `${right}: ${what}.`)
+}
 
 const GENERATORS: Record<string, Gen[]> = {
   loudness: [
@@ -650,6 +748,285 @@ const GENERATORS: Record<string, Gen[]> = {
     },
     (r) => mc(r, 'When should the hook of an episode land?', 'In the first 15–30 seconds', ['After 5 minutes', 'At the very end', 'It does not matter'], 'Listeners decide fast: hook in the first 15–30 s.'),
   ],
+  audience: [
+    (r) => {
+      const imp = pick(r, [10_000, 20_000, 50_000, 100_000])
+      const clicks = Math.round((imp * pick(r, [0.5, 1, 1.5, 2, 3])) / 100)
+      const ctr = (clicks / imp) * 100
+      return mc(r, `An ad got ${imp} impressions and ${clicks} clicks. CTR?`, fmt(ctr, ' %'), [fmt(ctr * 10, ' %'), fmt(ctr / 10, ' %', 2), fmt(ctr + 1, ' %'), fmt(ctr * 2, ' %')], `CTR = ${clicks} ÷ ${imp} × 100 = ${round(ctr)} %.`)
+    },
+    (r) => {
+      const spend = pick(r, [20, 40, 50, 100, 150])
+      const imp = pick(r, [10_000, 20_000, 25_000, 50_000])
+      const cpm = (spend / imp) * 1000
+      return mc(r, `You spent $${spend} for ${imp} impressions. CPM?`, `$${round(cpm, 2)}`, [`$${round(cpm * 10, 2)}`, `$${round(cpm / 10, 2)}`, `$${round(spend / 1000, 2)}`, `$${round(cpm + 1, 2)}`], `CPM = ${spend} ÷ ${imp} × 1000 = $${round(cpm, 2)}.`)
+    },
+    (r) => {
+      const spend = pick(r, [30, 60, 90, 120])
+      const clicks = pick(r, [100, 150, 200, 300])
+      const cpc = spend / clicks
+      return mc(r, `$${spend} brought ${clicks} clicks. Cost per click?`, `$${round(cpc, 2)}`, [`$${round(cpc * 2, 2)}`, `$${round(cpc / 2, 2)}`, `$${round(clicks / spend, 2)}`, `$${round(cpc + 0.1, 2)}`], `CPC = ${spend} ÷ ${clicks} = $${round(cpc, 2)}.`)
+    },
+    (r) => mc(r, 'Two test audiences: which one do you keep?', 'The one with the lower cost per real action', ['The one with more impressions', 'The one with more likes', 'The cheaper CPM, always'], 'Pay for results (follows, pre-saves, streams), not for views.'),
+  ],
+  release_strategy: [
+    (r) => quiz(r, [
+      ['how many days before release you pitch to Spotify editorial at the latest', '7 days'],
+      ['when to deliver a release to the distributor', '3–4 weeks before release'],
+      ['the global release day for new music', 'Friday'],
+      ['how many singles usually go out before an album', '2–3 singles'],
+    ], (w) => `Pick the right answer: ${w}?`),
+    (r) => {
+      const d = pick(r, [13, 14, 20, 21, 27, 28])
+      return mc(r, `Release is on Friday, ${d} March. Last day to pitch it to Spotify editorial (7 days before)?`, `Friday, ${d - 7} March`, [`Thursday, ${d - 1} March`, `Monday, ${d - 4} March`, `Friday, ${d + 7 > 31 ? d - 14 : d + 7} March`], `${d} − 7 = ${d - 7}: one week earlier, also a Friday.`)
+    },
+    (r) => mc(r, 'Why re-use singles on the album (waterfall)?', 'Their streams and playlist adds count for the album', ['Distributors require it', 'It makes the album shorter', 'Singles cannot be released alone'], 'The same ISRC on the album keeps its streams and saves.'),
+  ],
+  branding: [
+    (r) => quiz(r, [
+      ['one sentence: for whom, what, and why different', 'Positioning'],
+      ['the way a brand speaks in texts and on air', 'Tone of voice'],
+      ['a short signature sound that identifies the brand', 'Sonic logo'],
+      ['logo, colours and type used the same way everywhere', 'Visual system'],
+    ], (w) => `What is ${w} called?`),
+    (r) => mc(r, 'What builds a brand faster?', 'The same name, avatar and bio on every platform', ['A new logo every month', 'Different names per platform', 'Posting as much as possible in any style'], 'Consistency beats volume.'),
+    (r) => mc(r, 'Which line positions KOLAB best?', 'Modern Ukrainian roots: ethnic instruments, original lyrics, club sound', ['Music for everyone', 'The best music in the world', 'Cheap music fast'], 'Positioning names who, what and why different.'),
+  ],
+  music_business: [
+    (r) => quiz(r, [
+      ['identifies a sound recording', 'ISRC'],
+      ['identifies a release (single or album)', 'UPC'],
+      ['identifies a composition', 'ISWC'],
+      ['identifies a book, not music', 'ISBN'],
+    ], (w) => `Which code ${w}?`),
+    (r) => {
+      const s = pick(r, [10_000, 50_000, 100_000, 250_000])
+      const rate = pick(r, [0.003, 0.004, 0.005])
+      const rev = s * rate
+      return mc(r, `${s} streams at $${rate} per stream bring about…`, `$${round(rev, 0)}`, [`$${round(rev * 10, 0)}`, `$${round(rev / 10, 0)}`, `$${round(s / rate / 1e6, 0)}`, `$${round(rev * 2, 0)}`], `${s} × ${rate} = $${round(rev, 0)}.`)
+    },
+    (r) => mc(r, 'Since 2024, Spotify pays recording royalties only to tracks with…', 'at least 1,000 streams in the last 12 months', ['at least 100 streams ever', 'at least 10,000 followers', 'an editorial playlist placement'], 'The 1,000-stream threshold over 12 months.'),
+    (r) => mc(r, 'Which two copyrights does every song have?', 'Composition and master recording', ['Melody and video', 'Title and cover', 'Lyrics and the ISRC'], 'Publishing (composition) and master (recording).'),
+  ],
+  youtube: [
+    (r) => quiz(r, [
+      ['the thumbnail size', '1280 × 720'],
+      ['the Shorts video size', '1080 × 1920'],
+      ['a full HD 16:9 video size', '1920 × 1080'],
+      ['a square post size', '1080 × 1080'],
+    ], (w) => `What is ${w}?`),
+    (r) => mc(r, 'For YouTube chapters, where must the first timestamp be?', '0:00', ['0:10', 'Anywhere', 'At the first chorus'], 'Chapters need the first at 0:00, at least three, each ≥ 10 s.'),
+    (r) => mc(r, 'Partner Program by long-form views needs 1,000 subscribers and…', '4,000 public watch hours in 12 months', ['100 videos', '10,000 likes', '1,000 hours in a month'], 'Or 10 million Shorts views in 90 days.'),
+    (r) => mc(r, 'How does music reach YouTube Music from a distributor?', 'As Art Tracks on the topic channel', ['Only as uploaded videos', 'Through Spotify', 'It cannot'], 'Distributors deliver Art Tracks; an Official Artist Channel merges channels.'),
+  ],
+  streaming_platforms: [
+    (r) => quiz(r, [
+      ['a 3–8 s looping vertical video on a Spotify track', 'Canvas'],
+      ['a personal Friday playlist of new releases from followed artists', 'Release Radar'],
+      ['the Spotify tool to pitch an unreleased song to editors', 'Spotify for Artists'],
+      ['a personal playlist of tracks you may like, updated on Mondays', 'Discover Weekly'],
+    ], (w) => `What is ${w} called?`),
+    (r) => mc(r, 'Which signals help a track in algorithmic playlists?', 'Saves, playlist adds and few skips', ['Long titles', 'Many featured artists', 'Release at midnight on Monday'], 'Listener behaviour drives recommendation.'),
+    (r) => {
+      const n = pick(r, [3, 5, 8])
+      const ok = n >= 3 && n <= 8
+      return mc(r, `Can a Spotify Canvas loop be ${n} seconds long?`, ok ? 'Yes: Canvas is 3–8 s' : 'No', ['No: it must be 30 s', 'No: only static images', 'Only for albums'], 'Canvas loops are 3–8 seconds.')
+    },
+  ],
+  content_calendar: [
+    (r) => {
+      const f = pick(r, [1000, 2000, 5000, 10_000])
+      const likes = Math.round(f * pick(r, [0.02, 0.03, 0.05]))
+      const com = Math.round(likes / 10)
+      const sh = Math.round(likes / 20)
+      const er = ((likes + com + sh) / f) * 100
+      return mc(r, `${f} followers; a post got ${likes} likes, ${com} comments, ${sh} shares. Engagement rate?`, fmt(er, ' %'), [fmt((likes / f) * 100, ' %'), fmt(er * 10, ' %'), fmt(er / 10, ' %', 2), fmt(er + 2, ' %')], `(${likes} + ${com} + ${sh}) ÷ ${f} × 100 = ${round(er)} %.`)
+    },
+    (r) => quiz(r, [
+      ['songs, clips and releases', 'Music'],
+      ['studio moments and how a track was made', 'Behind the scenes'],
+      ['tips and explanations for fans', 'Education'],
+      ['fan replies, shout-outs and user content', 'Community'],
+    ], (w) => `Which content pillar is ${w}?`),
+    (r) => mc(r, 'When should you answer comments?', 'In the first hour after posting', ['After a week', 'Never', 'Only on paid posts'], 'Early replies boost reach and loyalty.'),
+  ],
+  viral_growth: [
+    (r) => mc(r, 'When must the hook of a short video land?', 'In the first 1–3 seconds', ['After 10 seconds', 'At the end', 'In the caption'], 'Viewers swipe within seconds.'),
+    (r) => quiz(r, [
+      ['short vertical video aspect ratio', '9:16'],
+      ['classic photo and old TV aspect ratio', '4:3'],
+      ['YouTube full HD video aspect ratio', '16:9'],
+      ['square post aspect ratio', '1:1'],
+    ], (w) => `Pick the ${w}.`),
+    (r) => {
+      const len = pick(r, [15, 20, 30])
+      const avg = pick(r, [9, 12, 18].filter((x) => x < len))
+      const pct = (avg / len) * 100
+      return mc(r, `A ${len} s video has an average view duration of ${avg} s. Average percentage viewed?`, fmt(pct, ' %', 0), [fmt(100 - pct, ' %', 0), fmt(pct / 2, ' %', 0), fmt(Math.min(100, pct + 20), ' %', 0), fmt(len, ' %', 0)], `${avg} ÷ ${len} × 100 = ${round(pct, 0)} %.`)
+    },
+    (r) => mc(r, 'Is buying views a good growth tactic?', 'No: platforms remove fake views and cut reach', ['Yes, always', 'Yes, but only on Spotify', 'Only before a release'], 'Fake engagement is detected and punished.'),
+  ],
+  on_air: [
+    (r) => {
+      const sec = pick(r, [6, 8, 10, 12, 16, 20])
+      const words = sec * 2.5
+      return mc(r, `A song intro is ${sec} s to the vocal. At 150 words per minute, how many words fit in the talk-up?`, `about ${words}`, [`about ${sec * 5}`, `about ${sec}`, `about ${Math.round(words / 2)}`, `about ${words + 10}`], `150 wpm = 2.5 words/s; ${sec} × 2.5 = ${words}.`)
+    },
+    (r) => quiz(r, [
+      ['speech over a song intro that ends when the vocal starts', 'Talk-up'],
+      ['naming the song that just played', 'Back-announce'],
+      ['telling listeners which station they hear', 'Station ID'],
+      ['a short scripted line about the station or show', 'Liner'],
+      ['the moment the vocal starts after the intro', 'Post'],
+    ], (w) => `What is ${w} called?`),
+    (r) => mc(r, 'How many thoughts per talk break?', 'One', ['As many as fit', 'Three at least', 'None: only music'], 'One thought, one listener.'),
+  ],
+  segue: [
+    (r) => quiz(r, [
+      ['going from one song straight into the next without talk', 'Segue'],
+      ['a 1–3 s sound accent between songs', 'Stinger'],
+      ['a produced station element over song transitions', 'Sweeper'],
+      ['silence on air by mistake', 'Dead air'],
+    ], (w) => `What is ${w} called?`),
+    (r) => {
+      const n = int(r, 1, 12)
+      const l = pick(r, ['A', 'B'] as const)
+      const other = l === 'A' ? 'B' : 'A'
+      return mc(r, `The song on air is in ${n}${l}. Which next key blends best?`, `${n}${other}`, [`${wrap12(n + 5)}${l}`, `${wrap12(n + 6)}${other}`, `${wrap12(n + 3)}${l}`], `Same number, A↔B (or ±1) is a Camelot neighbour.`)
+    },
+    (r) => mc(r, 'A song has a cold (abrupt) ending. Best transition?', 'A hard cut or a jingle', ['A 30 s crossfade', 'Silence for 10 s', 'Slowing the song down'], 'Cold endings do not crossfade well.'),
+  ],
+  mic_technique: [
+    (r) => quiz(r, [
+      ['bass rising when you get close to a directional mic', 'Proximity effect'],
+      ['bursts of air on P and B sounds', 'Plosives'],
+      ['lowering music automatically under the voice', 'Ducking'],
+      ['a screen that stops air bursts', 'Pop filter'],
+    ], (w) => `What is ${w} called?`),
+    (r) => mc(r, 'A good speaking distance from the microphone?', 'About a fist, 10–15 cm', ['Touching the grille', '1 metre', '50 cm'], 'Steady 10–15 cm, slightly across the capsule.'),
+    (r) => {
+      const m = pick(r, [-6, -8, -10])
+      const d = pick(r, [10, 12, 15])
+      return mc(r, `Music plays at ${m} dBFS and is ducked by ${d} dB under the voice. New music level?`, `${m - d} dBFS`, [`${m + d} dBFS`, `${-d} dBFS`, `${m} dBFS`, `${m - d - 6} dBFS`, `${m - d + 3} dBFS`], `${m} − ${d} = ${m - d} dBFS.`)
+    },
+  ],
+  live_show: [
+    (r) => {
+      const hours = pick(r, [300, 600, 900, 1200])
+      const n = pick(r, [100, 200, 300])
+      const tsl = hours / n
+      return mc(r, `Listeners: ${n}; total listening: ${hours} hours. Time Spent Listening?`, fmt(tsl, ' h'), [fmt(tsl * 2, ' h'), fmt(n / hours, ' h', 2), fmt(hours, ' h'), fmt(tsl + 1, ' h'), fmt(tsl * 3, ' h'), fmt(tsl + 0.5, ' h')], `TSL = ${hours} ÷ ${n} = ${round(tsl)} h.`)
+    },
+    (r) => mc(r, 'What keeps listeners through the break?', 'A teaser of what comes next', ['A long silence', 'Reading the whole playlist', 'Ending the show early'], 'Teasers and fixed features raise TSL.'),
+    (r) => mc(r, 'The stream stops in the middle of a live show. First move?', 'Start the emergency playlist so there is no dead air', ['Wait for it to fix itself', 'Apologise for 5 minutes', 'Play any song from YouTube'], 'Have a backup ready; only play music you have rights to.'),
+    (r) => mc(r, 'How many talking points to prepare per break?', 'Three, then use one', ['One, read word for word', 'None', 'Ten'], 'Prepare more, say less.'),
+  ],
+  shot_grammar: [
+    (r) => quiz(r, [
+      ['the whole body in its space', 'Wide shot'],
+      ['from the waist up', 'Medium shot'],
+      ['the face fills the frame', 'Close-up'],
+      ['only eyes, hands or a string', 'Extreme close-up'],
+      ['the place, people are tiny', 'Extreme wide shot'],
+    ], (w) => `Which shot shows ${w}?`),
+    (r) => mc(r, 'Two singers face each other. Which rule keeps left and right consistent?', 'The 180-degree rule', ['The rule of thirds', 'The 30 fps rule', 'The golden hour'], 'Stay on one side of the line between them.'),
+    (r) => mc(r, 'Where should a cut happen to stay invisible?', 'In the middle of a movement', ['On a still frame', 'Always on silence', 'Every 10 s exactly'], 'Cut on action hides the edit.'),
+  ],
+  edit_rhythm: [
+    (r) => {
+      const bpm = pick(r, [100, 120, 125, 128, 150])
+      const beat = 60 / bpm
+      return mc(r, `How long is one beat at ${bpm} BPM?`, fmt(beat, ' s', 3), [fmt(beat * 2, ' s', 3), fmt(beat / 2, ' s', 3), fmt(bpm / 60, ' s', 3), fmt(beat * 4, ' s', 3)], `60 ÷ ${bpm} = ${round(beat, 3)} s.`)
+    },
+    (r) => {
+      const [fps, bpm] = pick(r, [[25, 125], [24, 120], [30, 120], [25, 100], [24, 144]] as [number, number][])
+      const f = (fps * 60) / bpm
+      return mc(r, `${fps} fps video, ${bpm} BPM song. Frames per beat?`, String(round(f, 1)), [String(round(f * 2, 1)), String(round(f / 2, 1)), String(fps), String(round(f + 3, 1))], `${fps} × 60 ÷ ${bpm} = ${round(f, 1)} frames.`)
+    },
+    (r) => {
+      const bpm = pick(r, [120, 128, 140])
+      const bar = (60 / bpm) * 4
+      return mc(r, `How long is one 4/4 bar at ${bpm} BPM?`, fmt(bar, ' s', 3), [fmt(bar / 4, ' s', 3), fmt(bar * 2, ' s', 3), fmt(bar + 1, ' s', 3)], `4 × 60 ÷ ${bpm} = ${round(bar, 3)} s.`)
+    },
+    (r) => mc(r, 'Where should the cutting rate rise?', 'In the chorus or the drop', ['In the intro', 'In the outro', 'Never change it'], 'Match edit energy to song energy.'),
+  ],
+  video_formats: [
+    (r) => quiz(r, [
+      ['YouTube full HD', '1920 × 1080'],
+      ['Shorts, Reels and TikTok', '1080 × 1920'],
+      ['a square post', '1080 × 1080'],
+      ['YouTube 4K', '3840 × 2160'],
+    ], (w) => `Which size is for ${w}?`),
+    (r) => quiz(r, [
+      ['a film look', '24 fps'],
+      ['European broadcast (PAL)', '25 fps'],
+      ['very smooth motion for web and games', '60 fps'],
+      ['still images, not video', '1 fps'],
+    ], (w) => `Which frame rate fits ${w}?`),
+    (r) => mc(r, 'Where does the audio of a KOLAB music video come from?', 'The studio master file', ['Re-recorded from speakers', 'The phone microphone', 'A YouTube rip'], 'Always use the master audio.'),
+  ],
+  music_video: [
+    (r) => quiz(r, [
+      ['the artist plays or sings to camera', 'Performance video'],
+      ['a story with characters', 'Narrative video'],
+      ['images and metaphors without a plot', 'Conceptual video'],
+      ['animated words of the song', 'Lyric video'],
+    ], (w) => `Which type of music video is ${w}?`),
+    (r) => {
+      const song = pick(r, [150, 180, 210, 240])
+      const clip = pick(r, [5, 6, 10])
+      const n = Math.ceil(song / clip)
+      return mc(r, `A ${song} s song is built from ${clip} s AI video clips. How many clips at least?`, String(n), [String(n * 2), String(Math.ceil(n / 2)), String(n + 10)], `${song} ÷ ${clip} = ${round(song / clip, 1)} → ${n} clips.`)
+    },
+    (r) => mc(r, 'How to keep AI-generated clips looking like one video?', 'Same character look, palette and lens style in every prompt', ['A new style per clip', 'Use other artists\' faces', 'Random prompts'], 'Consistency across prompts.'),
+    (r) => mc(r, 'What comes first in the workflow?', 'Treatment: one page of idea, mood and references', ['Colour grading', 'Export', 'Upload to YouTube'], 'Treatment → storyboard → shoot/generate → edit → grade → export.'),
+  ],
+  composition: [
+    (r) => mc(r, 'A cover is first seen at what size?', 'A tiny square in a playlist, about 60–100 px', ['A full-screen poster', 'A printed vinyl sleeve', 'A billboard'], 'Design for the thumbnail first.'),
+    (r) => mc(r, 'What makes a cover work at thumbnail size?', 'One focal point and strong contrast', ['Many small details', 'Long text', 'Low contrast pastel noise'], 'Simple, bold, readable.'),
+    (r) => quiz(r, [
+      ['subject on one of the third lines', 'Rule of thirds'],
+      ['the element the eye sees first', 'Focal point'],
+      ['empty space around the subject', 'Negative space'],
+      ['difference in brightness or colour', 'Contrast'],
+    ], (w) => `What is ${w} called?`),
+  ],
+  artwork_specs: [
+    (r) => mc(r, 'Recommended size of streaming cover art?', '3000 × 3000 px', ['1280 × 720 px', '1920 × 1080 px', '500 × 500 px'], 'Square, 3000 × 3000 px, RGB, JPG or PNG.'),
+    (r) => {
+      const px = pick(r, [1500, 2400, 3000, 3600])
+      const inch = px / 300
+      return mc(r, `A ${px} px cover printed at 300 dpi is how wide?`, fmt(inch, ' in'), [fmt(inch * 2, ' in'), fmt(px / 72, ' in'), fmt(inch / 2, ' in')], `${px} ÷ 300 = ${round(inch)} in.`)
+    },
+    (r) => mc(r, 'What is NOT allowed on streaming cover art?', 'URLs, social handles and platform logos', ['The artist name', 'The album title', 'A photo'], 'Covers must match metadata and carry no ads.'),
+    (r) => mc(r, 'Which colour mode for streaming covers?', 'RGB', ['CMYK', 'Grayscale only', 'Pantone'], 'Screens use RGB; CMYK is for print.'),
+  ],
+  color_type: [
+    (r) => {
+      const hue = pick(r, [0, 30, 60, 120, 200, 240])
+      const comp = (hue + 180) % 360
+      return mc(r, `A colour has hue ${hue}°. Its complementary hue?`, `${comp}°`, [`${(hue + 90) % 360}°`, `${(hue + 120) % 360}°`, `${(hue + 30) % 360}°`], `Complementary = opposite on the wheel: (${hue} + 180) mod 360 = ${comp}°.`)
+    },
+    (r) => quiz(r, [
+      ['two colours opposite on the wheel', 'Complementary'],
+      ['colours next to each other on the wheel', 'Analogous'],
+      ['three colours 120° apart', 'Triadic'],
+      ['shades of one hue', 'Monochrome'],
+    ], (w) => `What is a scheme of ${w} called?`),
+    (r) => mc(r, 'How many typefaces on one cover at most?', 'Two', ['Five', 'One per word', 'As many as possible'], 'Two typefaces, clear hierarchy.'),
+    (r) => mc(r, 'The flag of Ukraine is…', 'blue over yellow', ['yellow over blue', 'red and black', 'blue, white and red'], 'Blue (top) over yellow (bottom).'),
+  ],
+  visual_identity: [
+    (r) => quiz(r, [
+      ['the embroidered ritual towel', 'Rushnyk'],
+      ['the decorated Easter egg', 'Pysanka'],
+      ['the embroidered shirt', 'Vyshyvanka'],
+      ['decorative painting inscribed by UNESCO in 2013', 'Petrykivka'],
+    ], (w) => `Which Ukrainian tradition is ${w}?`),
+    (r) => mc(r, 'What ties all covers of one season together?', 'A fixed grid, one palette and a recurring motif', ['A different style per album', 'Stock photos', 'The latest trend each month'], 'A series needs a system.'),
+    (r) => mc(r, 'How to use folk ornaments on covers?', 'Draw new ornaments inspired by tradition', ['Copy a museum piece pixel by pixel', 'Use another artist\'s artwork', 'Avoid all roots'], 'Inspired, original, respectful.'),
+    (r) => mc(r, 'In which year did UNESCO inscribe Petrykivka painting?', '2013', ['2003', '2016', '2022'], 'Petrykivka decorative painting, 2013.'),
+  ],
 }
 
 export const hasExam = (skill: string) => skill in GENERATORS
@@ -759,5 +1136,60 @@ export const PLAYBOOKS: Record<AgentRole, { mission: string; workflow: string[];
       'Study public formats of big stations for structure only; build KOLAB\'s own sound and voice.',
     ],
     quality: ['No dead air', 'Every episode has a hook, a peak and a teaser', 'Schedule announced a day ahead'],
+  },
+  marketer: {
+    mission: 'Turn every KOLAB season into an event: the right listeners hear it, save it and come back.',
+    workflow: [
+      'Write the positioning and 2–3 listener personas for the season.',
+      'Plan the release backwards from a Friday: distributor 3–4 weeks ahead, Spotify pitch 7+ days ahead, singles waterfall, pre-save.',
+      'Set a small test budget, compare two audiences by cost per real action, scale the winner.',
+      'Check rights before release: composition and master owned, AI model licences allow commercial use, ISRC/UPC from the distributor.',
+      'Report weekly: streams, saves, followers, cost per result; propose the next move. Spending and publishing always wait for the owner.',
+    ],
+    quality: ['Every release has a dated plan', 'Budgets judged by cost per result', 'No fake streams or bought followers'],
+  },
+  smm: {
+    mission: 'Grow KOLAB on YouTube, YouTube Music, Spotify and social networks with content people watch to the end.',
+    workflow: [
+      'Build the weekly content calendar from four pillars: music, behind the scenes, education, community.',
+      'Cut every release into formats: YouTube video with chapters, Shorts/Reels 9:16 with a 1–3 s hook, Spotify Canvas 3–8 s.',
+      'Write titles, descriptions, hashtags and thumbnails (1280 × 720); test two hooks or thumbnails.',
+      'Prepare posts as drafts for the owner to approve; answer comments in the first hour once published.',
+      'Read analytics every week (retention, CTR, engagement rate) and double down on what holds viewers.',
+    ],
+    quality: ['Hook in the first 3 seconds', 'Captions on every video', 'Nothing published without the owner\'s go-ahead'],
+  },
+  radio_dj: {
+    mission: 'Be the voice of KOLAB radio: warm, quick, never dead air.',
+    workflow: [
+      'Read radio_schedule and the show clock; prepare three talking points per break and use one.',
+      'Write talk-ups that end on the post (150 words per minute: a 10 s intro fits about 25 words), back-announces and station IDs.',
+      'Plan segues by energy, tempo and Camelot key; use stingers and sweepers between genres.',
+      'Keep listeners with teasers before breaks and fixed features at fixed times; keep an emergency playlist ready.',
+      'Play only music KOLAB has the rights to broadcast.',
+    ],
+    quality: ['No dead air', 'Talk breaks under 30 s unless it is a feature', 'Every break has a reason to stay'],
+  },
+  video_director: {
+    mission: 'Give every KOLAB album a visual world: music videos, Shorts and Canvas loops cut to the beat.',
+    workflow: [
+      'Write a one-page treatment per video: type (performance, narrative, conceptual, lyric), mood, palette, references.',
+      'Storyboard shot by shot against the song structure; change shot size at every section change.',
+      'Write generation prompts with one character look, palette and lens style; clips of 5–10 s stitched on beats.',
+      'Edit to the beat (frames per beat = fps × 60 ÷ BPM), grade colour, use the studio master audio.',
+      'Export per platform: 16:9 1920 × 1080, 9:16 1080 × 1920, Canvas 3–8 s.',
+    ],
+    quality: ['Cuts on the beat', 'One consistent look per video', 'Original imagery only, no real people without consent'],
+  },
+  cover_designer: {
+    mission: 'Make covers you recognise at 64 px: one system for seasons, albums and singles.',
+    workflow: [
+      'Design the season system first: grid, logo place, palette, numbering (S1 · A3) and a recurring motif.',
+      'Draw new ornaments inspired by vyshyvanka, rushnyk, pysanka and Petrykivka; never copy a specific piece.',
+      'Write image-generation prompts with the palette and motif; pick one focal point and strong contrast.',
+      'Deliver 3000 × 3000 px RGB JPG/PNG with no URLs, handles or platform logos; YouTube thumbnails at 1280 × 720.',
+      'Check the 64 px squint test and that names match the release metadata.',
+    ],
+    quality: ['Readable as a thumbnail', 'Same system across a season', 'Original art with clear rights'],
   },
 }
