@@ -46,6 +46,8 @@ export interface Provider {
   pricePerSec: number
   submit(input: { tags: string; lyrics: string; duration: number; seed: number }): Promise<string>
   result(id: string): Promise<ProviderResult>
+  /** Checks the key without spending anything: is it accepted, is there money on the account. */
+  check?(): Promise<{ keyOk: boolean; funded: boolean; status: number }>
 }
 
 export class GenError extends Error {
@@ -137,6 +139,12 @@ export function wavespeed(key: string, fetchFn: typeof fetch = fetch): Provider 
       if (!r.ok) return { status: 'failed', error: `Generator answered ${r.status}` }
       return { status: 'running' }
     },
+    async check() {
+      const r = await fetchFn(`${base}/balance`, { headers })
+      const j = (await r.json().catch(() => null)) as { data?: { balance?: number } } | null
+      const balance = Number(j?.data?.balance)
+      return { keyOk: r.ok && Number.isFinite(balance), funded: Number.isFinite(balance) && balance > 0, status: r.status }
+    },
   }
 }
 
@@ -211,16 +219,31 @@ export const CORS: Record<string, string> = {
 }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } })
 
-/** Routes: GET /status, GET /jobs, POST /jobs, GET /jobs/:id (refreshes a running job). */
+/** Routes: GET /health (public), GET /status, GET /jobs, POST /jobs, GET /jobs/:id (refreshes a running job). */
 export async function handle(req: Request, d: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   const url = new URL(req.url)
   const i = url.pathname.indexOf('/music-gen')
   const path = '/' + (i >= 0 ? url.pathname.slice(i + '/music-gen'.length) : url.pathname).replace(/^\/+|\/+$/g, '')
   try {
+    // Public, spends nothing and reveals no amounts: lets the owner (and setup checks) see that the key works.
+    if (path === '/health' && req.method === 'GET') {
+      if (!d.provider) return json(200, { configured: false, key_ok: false, funded: false })
+      const c = d.provider.check ? await d.provider.check() : null
+      return json(200, { configured: true, key_ok: c?.keyOk ?? null, funded: c?.funded ?? null, provider_status: c?.status ?? null })
+    }
     if (path === '/status' && req.method === 'GET') {
       await caller(d)
-      return json(200, { configured: !!d.provider, provider: d.provider?.name ?? null, price_per_sec: d.provider?.pricePerSec ?? null, daily_limit: DAILY_LIMIT })
+      const c = d.provider?.check ? await d.provider.check().catch(() => null) : null
+      return json(200, {
+        configured: !!d.provider,
+        provider: d.provider?.name ?? null,
+        price_per_sec: d.provider?.pricePerSec ?? null,
+        daily_limit: DAILY_LIMIT,
+        key_ok: c?.keyOk ?? null,
+        funded: c?.funded ?? null,
+        provider_status: c?.status ?? null,
+      })
     }
     if (path === '/jobs' && req.method === 'GET') {
       const uid = await caller(d)

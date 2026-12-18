@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { design, magnitudeDb } from '../../audio/biquad'
 import { isActive, type EqBand } from '../../audio/proEq'
 import { defaultMultiband, type MultibandBand, type MultibandSettings } from '../../studio/master'
+import { AI_FREQS, AI_LIMIT_DB, AI_Q, parsePlayerCode, PLAYER_PRESETS, playerPreset } from '../../studio/playerSound'
 import { useStudio } from '../../stores/studioStore'
 import { useT } from '../useT'
 
@@ -50,7 +51,7 @@ const F_MAX = 20000
 const DB_RANGE = 15
 
 /** Response curve of the whole EQ, with a dot per band (click a dot to edit that band). */
-function EqCurve({ bands, selected, onSelect, fs }: { bands: EqBand[]; selected: number; onSelect: (i: number) => void; fs: number }) {
+function EqCurve({ bands, selected, onSelect, fs, testid = 'studio-eq-curve' }: { bands: EqBand[]; selected: number; onSelect: (i: number) => void; fs: number; testid?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const xOf = (f: number, W: number) => (Math.log(f / F_MIN) / Math.log(F_MAX / F_MIN)) * W
   const yOf = (d: number, H: number) => H / 2 - (d / DB_RANGE) * (H / 2 - 6)
@@ -97,7 +98,7 @@ function EqCurve({ bands, selected, onSelect, fs }: { bands: EqBand[]; selected:
     <canvas
       ref={ref}
       className="h-28 w-full cursor-pointer rounded-xl border border-line bg-ink"
-      data-testid="studio-eq-curve"
+      data-testid={testid}
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
         const f = F_MIN * Math.pow(F_MAX / F_MIN, (e.clientX - r.left) / r.width)
@@ -209,6 +210,67 @@ export function MultibandPanel() {
               <Slider label={t.stGain} value={b.gainDb} min={-12} max={12} step={0.5} display={signed(b.gainDb)} onChange={(v) => setBand(i, { gainDb: v })} testid={`mb-gain-${i}`} />
             </div>
           ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** KOLIR player sound: the Android player's PRO EQ (preset or pasted code), applied before everything else. */
+export function PlayerPanel() {
+  const t = useT()
+  const p = useStudio((s) => s.settings.player)
+  const update = useStudio((s) => s.update)
+  const fs = useStudio((s) => s.sampleRate) || 48000
+  const [code, setCode] = useState('')
+  const [bad, setBad] = useState(false)
+  const set = (patch: Partial<typeof p>) => update({ player: { ...p, ...patch } })
+  // The curve shows the AI layer too, as extra bells.
+  const shown: EqBand[] = [...p.eq.bands, ...p.ai.map((g, i) => ({ type: 'peaking' as const, freq: AI_FREQS[i], gain: g, q: AI_Q, on: Math.abs(g) > 0.01 }))]
+  const known = PLAYER_PRESETS.some(([n]) => n === p.preset)
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-testid="player-panel">
+      <div className="flex items-center gap-2">
+        <div className="label flex-1">{t.stPlayer}</div>
+        <button className={`btn ${p.on ? 'btn-on' : ''}`} onClick={() => set({ on: !p.on })} data-testid="player-on">
+          {p.on ? t.on : t.off}
+        </button>
+      </div>
+      <p className="text-[11px] text-[#7B8BB5]">{t.stPlayerHint}</p>
+      <div className={`flex min-w-0 flex-col gap-2 ${p.on ? '' : 'opacity-50'}`}>
+        <label className="block min-w-0 text-[11px] text-[#B5C0DC]">
+          {t.stPlayerPreset}
+          <select className="field mt-1 w-full" value={known ? p.preset : ''} onChange={(e) => {
+            const name = e.currentTarget.value
+            if (name) update({ player: { ...playerPreset(name), on: true } })
+          }} data-testid="player-preset">
+            {!known && <option value="">{t.stPlayerCustom}: {p.preset}</option>}
+            {PLAYER_PRESETS.map(([n]) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <EqCurve bands={shown} selected={-1} onSelect={() => {}} fs={fs} testid="player-curve" />
+        <div className="label">{t.stPlayerAi}</div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+          {p.ai.map((g, i) => (
+            <Slider key={i} label={fmtHz(AI_FREQS[i])} value={g} min={-AI_LIMIT_DB} max={AI_LIMIT_DB} step={0.1} display={signed(g)} testid={`player-ai-${i}`}
+              onChange={(v) => set({ ai: p.ai.map((x, k) => (k === i ? v : x)) })} />
+          ))}
+        </div>
+        <label className="block min-w-0 text-[11px] text-[#B5C0DC]">
+          {t.stPlayerCode}
+          <textarea className="field mt-1 h-16 w-full font-mono text-[11px]" value={code} placeholder={t.stPlayerCodeHint}
+            onChange={(e) => { setCode(e.currentTarget.value); setBad(false) }} data-testid="player-code" />
+        </label>
+        <div className="flex items-center gap-2">
+          <button className="btn" disabled={!code.trim()} data-testid="player-apply" onClick={() => {
+            try {
+              update({ player: parsePlayerCode(code) })
+              setCode('')
+            } catch {
+              setBad(true)
+            }
+          }}>{t.stPlayerApply}</button>
+          {bad && <span className="text-xs text-pink" data-testid="player-bad">{t.stPlayerBadCode}</span>}
         </div>
       </div>
     </div>

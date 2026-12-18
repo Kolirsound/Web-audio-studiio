@@ -81,7 +81,7 @@ export function GeneratorPanel() {
   }
   const price = g.status?.price_per_sec ?? 0.0003
   const cost = takes * duration * price
-  const ready = !g.blocked && g.status?.configured
+  const ready = !g.blocked && g.status?.configured && g.status.key_ok !== false && g.status.funded !== false
   const go = async () => {
     for (let i = 0; i < takes; i++) await g.generate({ title: takes > 1 ? `${title} · take ${i + 1}` : title, tags, lyrics, duration })
   }
@@ -100,6 +100,10 @@ export function GeneratorPanel() {
         </p>
       ) : g.status && !g.status.configured ? (
         <p className="text-xs text-[#FFB020]" data-testid="gen-blocked">{t.genNotConfigured}</p>
+      ) : g.status && g.status.key_ok === false ? (
+        <p className="text-xs text-pink" data-testid="gen-blocked">{t.genBadKey} ({g.status.provider_status})</p>
+      ) : g.status && g.status.funded === false ? (
+        <p className="text-xs text-[#FFB020]" data-testid="gen-blocked">{t.genNoFunds}</p>
       ) : null}
 
       <label className="flex flex-col gap-1 text-xs">

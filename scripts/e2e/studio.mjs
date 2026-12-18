@@ -201,6 +201,26 @@ try {
     return { names, file: a.getAttribute('download') }
   })
   check(zipInfo.names.join('|') === 'KOLIR - Studio Test (KOLAB master).flac:fLaC|KOLIR - Second (KOLAB master).flac:fLaC', `ZIP holds both FLAC masters (${zipInfo.names.length})`)
+  // KOLIR player sound: the player's PRO EQ before the studio chain.
+  await page.getByTestId('preset-player').click()
+  check((await page.getByTestId('target-lufs').inputValue()) === '-11' && /вкл|on/i.test(await page.getByTestId('player-on').textContent()), 'KOLIR player preset: −11 LUFS with the player EQ on')
+  check(/ETHNO VOCAL \+ AI/.test(await page.getByTestId('player-preset').evaluate((el) => el.options[el.selectedIndex].textContent)) && (await page.getByTestId('player-ai-4').inputValue()) === '3.8', "starts from the owner's player sound (ETHNO VOCAL + AI)")
+  await page.getByTestId('player-code').fill('not a code')
+  await page.getByTestId('player-apply').click()
+  check(await page.getByTestId('player-bad').isVisible(), 'a wrong code is refused with a message')
+  const bands = [['LOW_CUT', 25, 0, 0.71, false], ['LOW_SHELF', 60, 3, 0.71, true], ['PEAK', 120, 1, 1, true], ['PEAK', 250, 0, 1, true], ['PEAK', 500, -1, 1, true], ['PEAK', 1000, 0, 1, true], ['PEAK', 2500, 2, 1, true], ['PEAK', 5000, 3, 1, true], ['HIGH_SHELF', 10000, 2, 0.71, true], ['HIGH_CUT', 20000, 0, 0.71, false]]
+  const code = JSON.stringify({ bands: bands.map(([type, f, g, q, on]) => ({ type, f, g, q, on })), preamp: 0, autoGain: true, limiter: true, ceiling: -1, release: 80, ai: [1.5, 0, -0.5, 0.8, 2], preset: 'KOLIR LIVE' })
+  await page.getByTestId('player-code').fill(`KOLIR PRO EQ: код звука для студии KOLAB\n${code}`)
+  await page.getByTestId('player-apply').click()
+  const custom = await page.getByTestId('player-preset').evaluate((el) => el.options[el.selectedIndex].textContent)
+  check(/KOLIR LIVE/.test(custom) && (await page.getByTestId('player-ai-4').inputValue()) === '2', `the player's code applied: ${custom}, AI +2 dB at 14 kHz`)
+  await page.getByTestId('studio-render').click()
+  await page.waitForFunction(() => {
+    const v = parseFloat(document.querySelector('[data-testid=after-lufs]')?.textContent ?? '')
+    return v < -10 && v > -12.5 && !document.querySelector('[data-testid=studio-render]')?.disabled
+  }, null, { timeout: 60000 })
+  const pl = parseFloat(await page.getByTestId('after-lufs').textContent())
+  check(pl > -12 && pl < -10, `mastered with the player sound to ${pl} LUFS`)
   await page.screenshot({ path: join(OUT, 'studio-1500.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(300)

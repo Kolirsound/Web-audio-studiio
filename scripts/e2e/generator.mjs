@@ -39,7 +39,7 @@ function wav() {
 }
 const AUDIO = wav()
 
-const state = { configured: false, jobs: [], polls: {}, created: [] }
+const state = { configured: false, keyOk: true, jobs: [], polls: {}, created: [] }
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) })
 
@@ -55,7 +55,7 @@ async function mockSupabase(page) {
       const auth = req.headers()['authorization'] ?? ''
       if (!auth.includes(jwt)) return json(route, { error: { code: 'unauthorized', message: 'Sign in first' } }, 401)
       const path = u.pathname.replace('/functions/v1/music-gen', '')
-      if (path === '/status') return json(route, { configured: state.configured, provider: 'wavespeed/ace-step-1.5', price_per_sec: 0.0003, daily_limit: 120 })
+      if (path === '/status') return json(route, { configured: state.configured, provider: 'wavespeed/ace-step-1.5', price_per_sec: 0.0003, daily_limit: 120, key_ok: state.configured ? state.keyOk : null, funded: state.configured ? state.keyOk : null, provider_status: state.keyOk ? 200 : 401 })
       if (path === '/jobs' && m === 'GET') return json(route, { jobs: state.jobs })
       if (path === '/jobs' && m === 'POST') {
         const b = req.postDataJSON()
@@ -114,6 +114,13 @@ try {
   check(await page.getByTestId('gen-generate').isDisabled(), 'generate is disabled until the key is set')
 
   state.configured = true
+  state.keyOk = false
+  await page.reload()
+  await page.getByTestId('tab-studio').click()
+  await page.getByTestId('gen-blocked').waitFor({ timeout: 10000 })
+  check(/(401)/.test(await page.getByTestId('gen-blocked').textContent()) && (await page.getByTestId('gen-generate').isDisabled()), 'a key WaveSpeed refuses is reported and blocks generation')
+
+  state.keyOk = true
   await page.reload()
   await page.getByTestId('tab-studio').click()
   await page.getByTestId('gen-panel').waitFor()

@@ -7,7 +7,8 @@ import { handle, wavespeed, type GenJob, type GenStore } from './core.ts'
 const url = Deno.env.get('SUPABASE_URL')!
 const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')!
 const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } })
-const key = Deno.env.get('WAVESPEED_API_KEY')
+// Trimmed, quotes and a pasted "Bearer " dropped: a key copied on a phone often carries them.
+const key = Deno.env.get('WAVESPEED_API_KEY')?.trim().replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').trim() || undefined
 
 const JOB_COLS = 'id, owner_id, provider, provider_id, title, tags, lyrics, duration_sec, seed, status, error, audio_path, track_id, cost_usd, created_at, updated_at'
 

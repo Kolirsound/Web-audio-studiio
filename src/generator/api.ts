@@ -8,6 +8,11 @@ export interface GenStatus {
   provider: string | null
   price_per_sec: number | null
   daily_limit: number
+  /** The provider accepted the key (null: not checked). */
+  key_ok?: boolean | null
+  /** There is money on the provider account (null: not checked). */
+  funded?: boolean | null
+  provider_status?: number | null
 }
 export class GenApiError extends Error {
   constructor(

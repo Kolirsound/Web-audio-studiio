@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStudio, type StudioReport } from '../../stores/studioStore'
 import type { PresetId } from '../../studio/master'
-import { EqPanel, MultibandPanel, Slider } from './StudioControls'
+import { EqPanel, MultibandPanel, PlayerPanel, Slider } from './StudioControls'
 import { BatchPanel } from './BatchPanel'
 import { GeneratorPanel } from './GeneratorPanel'
 import type { WaveformData } from '../../audio/analysis/waveform'
@@ -10,7 +10,7 @@ import { formatTime } from '../../dj/mixMath'
 import { EXPORT_FORMATS, LOSSY_CEILING_DB, exportFormat, exportRate } from '../../studio/exportFormat'
 import { useT } from '../useT'
 
-const PRESET_IDS: PresetId[] = ['streaming', 'club', 'radio', 'podcast']
+const PRESET_IDS: PresetId[] = ['streaming', 'club', 'radio', 'podcast', 'player']
 
 function Wave({ data, color, label, active, onClick, testid }: { data: WaveformData | null; color: string; label: string; active: boolean; onClick?: () => void; testid: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -254,7 +254,7 @@ export function StudioView() {
 
       <section className="card flex min-w-0 flex-col gap-3 p-4 self-start" data-testid="studio-settings">
         <div className="label">{t.stTarget}</div>
-        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
           {PRESET_IDS.map((id) => (
             <button key={id} className={`btn ${s.preset === id ? 'btn-on' : ''}`} onClick={() => s.setPreset(id)} data-testid={`preset-${id}`}>
               {t[`stPreset_${id}`]}
@@ -266,6 +266,7 @@ export function StudioView() {
           <Slider label={t.stCeiling} value={set.ceilingDb} min={-3} max={0} step={0.1} display={`${set.ceilingDb.toFixed(1)} dBTP`} onChange={(v) => s.update({ ceilingDb: v })} />
         </div>
 
+        <PlayerPanel />
         <EqPanel />
         <MultibandPanel />
         <div className="flex items-center gap-2">

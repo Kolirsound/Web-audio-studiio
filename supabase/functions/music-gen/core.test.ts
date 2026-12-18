@@ -135,4 +135,24 @@ describe('wavespeed client', () => {
     expect(await ws.result('task-9')).toEqual({ status: 'running' })
     expect(await ws.result('task-9')).toEqual({ status: 'failed', error: 'bad tags' })
   })
+
+  it('checks the key on the balance endpoint without spending', async () => {
+    const replies = [
+      new Response(JSON.stringify({ code: 200, data: { balance: 5 } })),
+      new Response(JSON.stringify({ code: 401, message: 'Unauthorized' }), { status: 401 }),
+      new Response(JSON.stringify({ code: 200, data: { balance: 0 } })),
+    ]
+    const urls: string[] = []
+    const f = (async (url: string) => { urls.push(url); return replies.shift()! }) as unknown as typeof fetch
+    const ws = wavespeed('k', f)
+    expect(await ws.check!()).toEqual({ keyOk: true, funded: true, status: 200 })
+    expect(urls[0]).toBe('https://api.wavespeed.ai/api/v3/balance')
+    expect(await ws.check!()).toEqual({ keyOk: false, funded: false, status: 401 })
+    expect(await ws.check!()).toEqual({ keyOk: true, funded: false, status: 200 })
+    const base = 'https://x.supabase.co/functions/v1/music-gen'
+    const m = memStore('listener')
+    const h = await (await handle(new Request(`${base}/health`), { store: m.store, provider: wavespeed('k', (async () => new Response(JSON.stringify({ data: { balance: 3.2 } }))) as unknown as typeof fetch), userId: null })).json()
+    expect(h).toEqual({ configured: true, key_ok: true, funded: true, provider_status: 200 })
+    expect(await (await handle(new Request(`${base}/health`), { store: m.store, provider: null, userId: null })).json()).toEqual({ configured: false, key_ok: false, funded: false })
+  })
 })
