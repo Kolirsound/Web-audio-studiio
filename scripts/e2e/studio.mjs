@@ -2,7 +2,7 @@
 // KOLAB Studio (mastering) in real headless Chromium with an original synthesized test track.
 // Usage: npm run build && node scripts/e2e/studio.mjs [outDir]
 import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -79,12 +79,25 @@ try {
 
   await page.getByTestId('preset-club').click()
   check((await page.getByTestId('target-lufs').inputValue()) === '-8', 'club preset sets -8 LUFS')
+  check((await page.getByTestId('mb-on').textContent()).match(/вкл|on/i) !== null, 'club preset switches the multiband compressor on')
+
+  // Parametric EQ: pick the low-mid bell, cut it, and the response curve redraws.
+  const curve0 = await page.getByTestId('studio-eq-curve').evaluate((c) => c.toDataURL())
+  await page.getByTestId('eq-band-2').click()
+  await page.getByTestId('eq-gain').fill('-3')
+  await page.getByTestId('eq-q').fill('2')
+  const curve1 = await page.getByTestId('studio-eq-curve').evaluate((c) => c.toDataURL())
+  check(curve0 !== curve1 && (await page.getByTestId('eq-gain').inputValue()) === '-3', 'EQ band edited: −3 dB at the low mids, curve redrawn')
+  await page.getByTestId('eq-freq').fill('500')
+  check(/\d+ Hz/.test(await page.getByTestId('eq-panel').textContent()), 'EQ frequency on a log scale')
   await page.getByTestId('studio-render').click()
   await page.getByTestId('studio-report').waitFor({ timeout: 60000 })
   const lufs = parseFloat(await page.getByTestId('after-lufs').textContent())
   const tp = parseFloat(await page.getByTestId('after-tp').textContent())
   check(lufs > -9 && lufs < -7, `master loudness on target (${lufs} LUFS)`)
   check(tp <= -0.25, `true peak under the ceiling (${tp} dBTP)`)
+  const mbGr = await Promise.all([0, 1, 2].map(async (i) => parseFloat((await page.getByTestId(`mb-gr-${i}`).textContent()).replace('−', ''))))
+  check(mbGr.every((g) => Number.isFinite(g)) && mbGr[0] > 0, `multiband gain reduction per band: ${mbGr.join(' / ')} dB`)
 
   const size = await page.evaluate(async () => {
     const a = document.querySelector('[data-testid=studio-download]')
@@ -155,6 +168,39 @@ try {
   await page.waitForFunction(() => /резидент|resident/.test(document.querySelector('[data-testid=studio]')?.textContent ?? ''))
   check(true, 'saving without signing in explains what to do')
 
+  // Batch: three tracks (one broken) mastered in a row with the current preset and format, then a ZIP.
+  await page.getByTestId('format-flac16').click()
+  await page.waitForFunction(() => document.querySelector('[data-testid=studio-download]')?.textContent.includes('FLAC'), null, { timeout: 30000 })
+  const wav2 = join(OUT, 'KOLIR - Second.wav')
+  writeFileSync(wav2, readFileSync(wav))
+  const broken = join(OUT, 'broken.wav')
+  writeFileSync(broken, Buffer.from('RIFF....WAVEnot audio at all'))
+  await page.getByTestId('batch-files').setInputFiles([wav, wav2, broken])
+  check((await page.getByTestId('batch-item').count()) === 3, 'three tracks queued')
+  check(/FLAC 16 bit/.test(await page.getByTestId('batch-uses').textContent()), 'batch uses the studio preset and format')
+  await page.getByTestId('batch-start').click()
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=batch-item]')].every((e) => ['done', 'error'].includes(e.dataset.status)), null, { timeout: 120000 })
+  const statuses = await page.$$eval('[data-testid=batch-item]', (els) => els.map((e) => e.dataset.status))
+  check(statuses.join() === 'done,done,error', `two mastered, the broken file reported (${statuses.join(', ')})`)
+  await page.getByTestId('batch-zip').click()
+  await page.getByTestId('batch-zip-download').waitFor()
+  const zipInfo = await page.evaluate(async () => {
+    const a = document.querySelector('[data-testid=batch-zip-download]')
+    const buf = new Uint8Array(await (await fetch(a.href)).arrayBuffer())
+    const v = new DataView(buf.buffer)
+    const names = []
+    let o = 0
+    while (v.getUint32(o, true) === 0x04034b50) {
+      const size = v.getUint32(o + 18, true)
+      const nameLen = v.getUint16(o + 26, true)
+      const name = new TextDecoder().decode(buf.subarray(o + 30, o + 30 + nameLen))
+      const magic = String.fromCharCode(...buf.subarray(o + 30 + nameLen, o + 34 + nameLen))
+      names.push(`${name}:${magic}`)
+      o += 30 + nameLen + size
+    }
+    return { names, file: a.getAttribute('download') }
+  })
+  check(zipInfo.names.join('|') === 'KOLIR - Studio Test (KOLAB master).flac:fLaC|KOLIR - Second (KOLAB master).flac:fLaC', `ZIP holds both FLAC masters (${zipInfo.names.length})`)
   await page.screenshot({ path: join(OUT, 'studio-1500.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(300)

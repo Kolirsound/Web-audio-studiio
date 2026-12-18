@@ -1,27 +1,15 @@
 // Copyright (c) 2026 KOLAB. All rights reserved.
 import { useEffect, useRef, useState } from 'react'
 import { useStudio, type StudioReport } from '../../stores/studioStore'
-import { studioEq, type PresetId } from '../../studio/master'
+import type { PresetId } from '../../studio/master'
+import { EqPanel, MultibandPanel, Slider } from './StudioControls'
+import { BatchPanel } from './BatchPanel'
 import type { WaveformData } from '../../audio/analysis/waveform'
 import { formatTime } from '../../dj/mixMath'
 import { EXPORT_FORMATS, LOSSY_CEILING_DB, exportFormat, exportRate } from '../../studio/exportFormat'
 import { useT } from '../useT'
 
 const PRESET_IDS: PresetId[] = ['streaming', 'club', 'radio', 'podcast']
-
-function Slider({ label, value, min, max, step, onChange, display, testid }: {
-  label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; display: string; testid?: string
-}) {
-  return (
-    <label className="block min-w-0">
-      <div className="flex justify-between gap-2 text-[11px] text-[#B5C0DC]">
-        <span className="truncate">{label}</span>
-        <span className="shrink-0 font-bold tabular-nums text-cyan">{display}</span>
-      </div>
-      <input type="range" className="w-full" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.currentTarget.value))} data-testid={testid} />
-    </label>
-  )
-}
 
 function Wave({ data, color, label, active, onClick, testid }: { data: WaveformData | null; color: string; label: string; active: boolean; onClick?: () => void; testid: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -92,7 +80,9 @@ function Report({ r }: { r: StudioReport }) {
       </table>
       <p className="text-[11px] text-muted">
         {!r.reached && <span className="block text-pink" data-testid="not-reached">{t.stNotReached}</span>}
-        {t.stGain} {r.gainDb >= 0 ? '+' : ''}{r.gainDb.toFixed(1)} dB · {t.stComp} −{r.compGrDb.toFixed(1)} dB · {t.stLimiter} −{r.limiterGrDb.toFixed(1)} dB
+        {t.stGain} {r.gainDb >= 0 ? '+' : ''}{r.gainDb.toFixed(1)} dB
+        {r.mbGrDb && r.mbGrDb.some((g) => g > 0) && ` · ${t.stMultiband.toLowerCase()} −${r.mbGrDb.map((g) => g.toFixed(1)).join(' / ')} dB`}
+        {' '}· {t.stComp} −{r.compGrDb.toFixed(1)} dB · {t.stLimiter} −{r.limiterGrDb.toFixed(1)} dB
       </p>
     </div>
   )
@@ -184,9 +174,6 @@ export function StudioView() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [saved, setSaved] = useState<'' | 'ok' | 'no'>('')
   const set = s.settings
-  const eq = set.eq
-  const [lowCut, low, presence, air] = [eq[0].on ? eq[0].freq : 20, eq[1].gain, eq[2].gain, eq[3].gain]
-  const setEq = (lc: number, lo: number, pr: number, ai: number) => s.update({ eq: studioEq(lc, lo, pr, ai) })
   useEffect(() => () => useStudio.getState().dispose(), [])
 
   const saveToCabinet = async () => {
@@ -204,6 +191,7 @@ export function StudioView() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" data-testid="studio">
+      <div className="flex min-w-0 flex-col gap-3">
       <section className="card flex min-w-0 flex-col gap-3 p-4">
         <header className="flex flex-wrap items-center gap-2">
           <h2 className="min-w-0 flex-1 font-black">{t.studioTitle}</h2>
@@ -259,8 +247,10 @@ export function StudioView() {
           </div>
         )}
       </section>
+      <BatchPanel />
+      </div>
 
-      <section className="card flex min-w-0 flex-col gap-3 p-4" data-testid="studio-settings">
+      <section className="card flex min-w-0 flex-col gap-3 p-4 self-start" data-testid="studio-settings">
         <div className="label">{t.stTarget}</div>
         <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
           {PRESET_IDS.map((id) => (
@@ -274,14 +264,8 @@ export function StudioView() {
           <Slider label={t.stCeiling} value={set.ceilingDb} min={-3} max={0} step={0.1} display={`${set.ceilingDb.toFixed(1)} dBTP`} onChange={(v) => s.update({ ceilingDb: v })} />
         </div>
 
-        <div className="label">EQ</div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Slider label={t.stLowCut} value={lowCut} min={20} max={150} step={1} display={lowCut <= 20 ? t.off : `${lowCut} Hz`} onChange={(v) => setEq(v, low, presence, air)} />
-          <Slider label={t.stLow} value={low} min={-6} max={6} step={0.5} display={`${low > 0 ? '+' : ''}${low} dB`} onChange={(v) => setEq(lowCut, v, presence, air)} />
-          <Slider label={t.stPresence} value={presence} min={-6} max={6} step={0.5} display={`${presence > 0 ? '+' : ''}${presence} dB`} onChange={(v) => setEq(lowCut, low, v, air)} />
-          <Slider label={t.stAir} value={air} min={-6} max={6} step={0.5} display={`${air > 0 ? '+' : ''}${air} dB`} onChange={(v) => setEq(lowCut, low, presence, v)} />
-        </div>
-
+        <EqPanel />
+        <MultibandPanel />
         <div className="flex items-center gap-2">
           <div className="label flex-1">{t.stCompressor}</div>
           <button className={`btn ${set.comp.on ? 'btn-on' : ''}`} onClick={() => s.update({ comp: { ...set.comp, on: !set.comp.on } })} data-testid="comp-on">
