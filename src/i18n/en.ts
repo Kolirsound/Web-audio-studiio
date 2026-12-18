@@ -194,6 +194,8 @@ export const en = {
   genSignin: "Sign in (Cabinet tab) to use the generator.",
   genForbidden: "Only the KOLAB owner (admin) can spend generator credits.",
   genOffline: "This build has no backend settings.",
+  genBadKey: "WaveSpeed didn't accept the key: open Supabase → Edge Functions → Secrets and paste WAVESPEED_API_KEY again, with no spaces or quotes",
+  genNoFunds: "The WaveSpeed balance is empty: top it up to generate",
   genNotConfigured: "The generator is not connected yet: add the WAVESPEED_API_KEY secret in Supabase → Edge Functions → Secrets.",
   genPreset: "Album preset",
   genPresetNone: "— your own prompt —",

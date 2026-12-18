@@ -196,6 +196,8 @@ export const ru: Strings = {
   genSignin: "Войдите (вкладка «Кабинет»), чтобы пользоваться генератором.",
   genForbidden: "Тратить кредиты генератора может только владелец KOLAB (admin).",
   genOffline: "В этой сборке нет настроек сервера.",
+  genBadKey: "Ключ WaveSpeed не принят: откройте Supabase → Edge Functions → Secrets и вставьте WAVESPEED_API_KEY заново, без пробелов и кавычек",
+  genNoFunds: "На счёте WaveSpeed нет денег: пополните баланс, чтобы генерировать",
   genNotConfigured: "Генератор ещё не подключён: добавьте секрет WAVESPEED_API_KEY в Supabase → Edge Functions → Secrets.",
   genPreset: "Пресет альбома",
   genPresetNone: "— свой промпт —",
