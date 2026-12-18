@@ -8,6 +8,7 @@ import { MasterPanel } from './modules/dj/MasterPanel'
 import { LibraryPanel } from './modules/dj/LibraryPanel'
 const RadioView = lazy(() => import('./modules/radio/RadioView').then((m) => ({ default: m.RadioView })))
 const StudioView = lazy(() => import('./modules/studio/StudioView').then((m) => ({ default: m.StudioView })))
+const AgentsView = lazy(() => import('./modules/agents/AgentsView').then((m) => ({ default: m.AgentsView })))
 const CabinetView = lazy(() => import('./modules/cabinet/CabinetView').then((m) => ({ default: m.CabinetView })))
 
 function StartOverlay() {
@@ -60,7 +61,7 @@ export default function App() {
   const started = useDj((s) => s.started)
   const lang = useDj((s) => s.lang)
   const setLang = useDj((s) => s.setLang)
-  const [tab, setTab] = useState<'console' | 'radio' | 'studio' | 'cabinet'>(() => (location.hash === '#cabinet' ? 'cabinet' : location.hash === '#radio' ? 'radio' : location.hash === '#studio' ? 'studio' : 'console'))
+  const [tab, setTab] = useState<'console' | 'radio' | 'studio' | 'agents' | 'cabinet'>(() => (location.hash === '#cabinet' ? 'cabinet' : location.hash === '#agents' ? 'agents' : location.hash === '#radio' ? 'radio' : location.hash === '#studio' ? 'studio' : 'console'))
   useShortcuts()
   // A sign-in link opens the app with the session in the URL: pick it up and show the cabinet.
   useEffect(() => {
@@ -93,6 +94,9 @@ export default function App() {
           <button className={`btn nav-btn ${tab === 'studio' ? 'btn-on' : ''}`} onClick={() => setTab('studio')} data-testid="tab-studio">
             {t.tabStudio}
           </button>
+          <button className={`btn nav-btn ${tab === 'agents' ? 'btn-on' : ''}`} onClick={() => setTab('agents')} data-testid="tab-agents">
+            {t.tabAgents}
+          </button>
           <button className={`btn nav-btn ${tab === 'cabinet' ? 'btn-on' : ''}`} onClick={() => setTab('cabinet')} data-testid="tab-cabinet">
             {t.tabCabinet}
           </button>
@@ -109,6 +113,11 @@ export default function App() {
       {tab === 'studio' && (
         <Suspense fallback={null}>
           <StudioView />
+        </Suspense>
+      )}
+      {tab === 'agents' && (
+        <Suspense fallback={null}>
+          <AgentsView onSignIn={() => setTab('cabinet')} />
         </Suspense>
       )}
       {tab === 'cabinet' && (

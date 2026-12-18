@@ -21,6 +21,7 @@ input[type=range] { accent-color: var(--color-cyan); }
 .btn-on { @apply border-cyan bg-cyan text-ink; }
 .btn-pink { @apply border-pink bg-pink text-ink; }
 @media (max-width: 639px) { .nav-btn { padding-left: 0.5rem; padding-right: 0.5rem; } }
+.rate-btn { padding: 0.15rem 0.45rem; font-size: 0.8rem; }
 .card { @apply rounded-2xl border border-line bg-panel; }
 .label { @apply text-[10px] font-bold uppercase tracking-widest text-muted; }
 .field { @apply w-full min-w-0 rounded-lg border border-[#2d3654] bg-panel2 px-3 py-2 text-sm text-[#e8ecf8] outline-none focus:border-cyan; }

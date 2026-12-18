@@ -19,7 +19,7 @@ jobs:
       - run: npx vitest run
       - run: npx vite build
       - name: No React in audio, DSP and data modules
-        run: "! grep -rln \"from 'react'\" src/audio src/dj src/library src/studio src/cabinet src/radio src/backend"
+        run: "! grep -rln \"from 'react'\" src/audio src/dj src/library src/studio src/cabinet src/radio src/backend src/agents"
       - run: npx playwright install --with-deps chromium
       - run: node scripts/e2e/run.mjs e2e-out
         timeout-minutes: 5
@@ -28,6 +28,10 @@ jobs:
       - run: node scripts/e2e/radio.mjs e2e-out
         timeout-minutes: 5
       - run: node scripts/e2e/studio.mjs e2e-out
+        timeout-minutes: 5
+      - run: node scripts/e2e/agents.mjs e2e-out
+        timeout-minutes: 5
+      - run: node scripts/e2e/generator.mjs e2e-out
         timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         if: always()
