@@ -5,7 +5,7 @@ import { useDj } from '../../stores/djStore'
 import { formatTime } from '../../dj/mixMath'
 import { formatTracklist, isValidSlug, parseTracklist, slugify, SOCIALS, type Social } from '../../cabinet/validate'
 import type { CloudSet } from '../../cabinet/api'
-import { AGENT_SCOPES, agentsApiUrl, connectSnippets, normalizeScopes, WRITE_SCOPES, type AgentScope } from '../../cabinet/agentKeys'
+import { ADMIN_SCOPES, AGENT_SCOPES, agentsApiUrl, connectSnippets, normalizeScopes, WRITE_SCOPES, type AgentScope } from '../../cabinet/agentKeys'
 import { useT } from '../useT'
 
 const ERROR_KEYS = {
@@ -378,7 +378,7 @@ function SetsCard({ canUpload }: { canUpload: boolean }) {
   )
 }
 
-const SCOPE_LABEL = { read: 'scopeRead', 'tracks:write': 'scopeTracksWrite', 'sets:write': 'scopeSetsWrite', 'radio:write': 'scopeRadioWrite' } as const
+const SCOPE_LABEL = { read: 'scopeRead', 'tracks:write': 'scopeTracksWrite', 'sets:write': 'scopeSetsWrite', 'radio:write': 'scopeRadioWrite', 'gen:write': 'scopeGenWrite' } as const
 const API_URL = agentsApiUrl((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '')
 
 function CopyRow({ label, value, testid }: { label: string; value: string; testid?: string }) {
@@ -405,7 +405,7 @@ function CopyRow({ label, value, testid }: { label: string; value: string; testi
   )
 }
 
-function AgentsCard({ canWrite }: { canWrite: boolean }) {
+function AgentsCard({ canWrite, isAdmin }: { canWrite: boolean; isAdmin: boolean }) {
   const t = useT()
   const c = useCabinet()
   const [name, setName] = useState('')
@@ -432,7 +432,7 @@ function AgentsCard({ canWrite }: { canWrite: boolean }) {
           onSubmit={(e) => {
             e.preventDefault()
             void c
-              .createAgentKey(name, normalizeScopes(scopes, canWrite))
+              .createAgentKey(name, normalizeScopes(scopes, canWrite, isAdmin))
               .then(() => {
                 setName('')
                 setScopes(['read'])
@@ -442,7 +442,7 @@ function AgentsCard({ canWrite }: { canWrite: boolean }) {
         >
           <input className="field" placeholder={t.keyName} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} data-testid="key-name" />
           <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            {AGENT_SCOPES.map((s) => {
+            {AGENT_SCOPES.filter((s) => isAdmin || !ADMIN_SCOPES.includes(s)).map((s) => {
               const locked = s === 'read' || (!canWrite && WRITE_SCOPES.includes(s))
               return (
                 <label key={s} className={`flex items-center gap-2 text-xs ${locked && s !== 'read' ? 'opacity-50' : ''}`}>
@@ -503,7 +503,7 @@ export function CabinetView() {
         {c.recovery && <PasswordForm highlight />}
         <ProfileCard key={c.profile.id} />
         {!canUpload && <p className="card p-4 text-sm text-muted" data-testid="listener-note">{t.listenerNote}</p>}
-        <AgentsCard canWrite={canUpload} />
+        <AgentsCard canWrite={canUpload} isAdmin={c.profile.role === 'admin'} />
         <ErrorLine />
       </div>
       <div className="flex min-w-0 flex-col gap-3">

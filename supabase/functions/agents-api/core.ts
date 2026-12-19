@@ -27,7 +27,7 @@ import {
   type TrainingEvent,
 } from './training.ts'
 
-export const SCOPES = ['read', 'tracks:write', 'sets:write', 'radio:write'] as const
+export const SCOPES = ['read', 'tracks:write', 'sets:write', 'radio:write', 'gen:write'] as const
 export type Scope = (typeof SCOPES)[number]
 export type Role = 'listener' | 'resident' | 'admin'
 
@@ -90,6 +90,23 @@ export interface AgentRow {
   instructions: string
   created_at: string
 }
+/** One run of the studio generator, as the agents see it. */
+export interface GenJobView {
+  id: string
+  title: string
+  status: 'queued' | 'running' | 'done' | 'failed'
+  error: string | null
+  duration_sec: number
+  seed: number | null
+  track_id: string | null
+  cost_usd: number
+  created_at: string
+}
+/** The studio generator (music-gen), run on the key owner's account. Errors carry status and code. */
+export interface Generator {
+  create(ownerId: string, body: { title: string; tags: string; lyrics: string; duration: number; seed: number }): Promise<GenJobView>
+  refresh(ownerId: string, id: string): Promise<GenJobView>
+}
 export type NewEvent = Omit<TrainingEvent, 'id' | 'created_at'> & { owner_id: string }
 export type TrackPatch = Partial<Pick<TrackRow, 'title' | 'artist' | 'bpm' | 'musical_key' | 'is_public'>>
 export type NewSet = Omit<SetRow, 'id' | 'created_at'>
@@ -112,6 +129,8 @@ export interface Store {
   /** All training events of one agent, oldest first. */
   listEvents(agentId: string): Promise<TrainingEvent[]>
   insertEvent(row: NewEvent): Promise<TrainingEvent>
+  /** The studio generator; absent when the deployment has none. */
+  generator?: Generator
 }
 
 export interface Ctx {
@@ -240,6 +259,8 @@ export interface Operation {
   scope: Scope
   /** Write operations also need the key owner to be a resident or admin at call time. */
   resident: boolean
+  /** Operations that spend the owner's money need the key owner to be an admin at call time. */
+  admin?: boolean
   inputSchema: Record<string, unknown>
   run(ctx: Ctx, input: Input): Promise<unknown>
 }
@@ -409,7 +430,63 @@ export const OPERATIONS: Operation[] = [
       return { show }
     },
   },
+  {
+    name: 'generate_track',
+    title: 'Generate a track on the studio generator',
+    description: 'Starts one take on the KOLAB studio generator (ACE-Step 1.5) on the owner\'s account; costs $0.0003 per second of audio, 120 takes per 24 h. Tags: genre, BPM, key, instruments, vocal, mood, mix; no artist names. Lyrics: original Ukrainian with [verse]/[chorus], or [inst]. Then poll generation_status every 20–30 s; a finished take becomes a private track.',
+    scope: 'gen:write',
+    resident: true,
+    admin: true,
+    inputSchema: obj(
+      {
+        title: S('Track title', { maxLength: 200 }),
+        tags: S('Style tags: genre, BPM, key, instruments, vocal, mood, mix', { maxLength: 600 }),
+        lyrics: S('Original lyrics with [verse]/[chorus] sections, or [inst] for an instrumental', { maxLength: 4000 }),
+        duration: { type: 'integer', minimum: 10, maximum: 240, description: 'Seconds, default 180' },
+        seed: { type: 'integer', minimum: -1, description: '-1 = random (default); reuse a good take\'s seed to iterate' },
+      },
+      ['title', 'tags'],
+    ),
+    async run(ctx, input) {
+      if (!ctx.store.generator) throw new ApiError(503, 'not_configured', 'The studio generator is not connected to the Agents API')
+      const title = str(input, 'title', { required: true, max: 200 })!
+      const tags = str(input, 'tags', { required: true, max: 600 })!
+      const lyrics = str(input, 'lyrics', { max: 4000 }) ?? '[inst]'
+      const duration = Math.round(num(input, 'duration', 10, 240) ?? 180)
+      const seed = num(input, 'seed', -1, 2_147_483_647) ?? -1
+      if (!Number.isInteger(seed)) throw new ApiError(400, 'invalid_input', '"seed" must be an integer (-1 = random)')
+      const job = await genCall(() => ctx.store.generator!.create(ctx.owner.id, { title, tags, lyrics, duration, seed }))
+      return { job, next_step: `generation_status {"id":"${job.id}"} in 20–30 s` }
+    },
+  },
+  {
+    name: 'generation_status',
+    title: 'Generation status',
+    description: 'Returns the state of one take from generate_track. A running take is refreshed from the generator; a done take has track_id, a private track ready for the Digger and the Sound Engineer.',
+    scope: 'gen:write',
+    resident: true,
+    admin: true,
+    inputSchema: obj({ id: S('Job id from generate_track') }, ['id']),
+    async run(ctx, input) {
+      if (!ctx.store.generator) throw new ApiError(503, 'not_configured', 'The studio generator is not connected to the Agents API')
+      const id = str(input, 'id', { required: true, max: 64 })!
+      if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(404, 'not_found', 'No such generation')
+      return { job: await genCall(() => ctx.store.generator!.refresh(ctx.owner.id, id)) }
+    },
+  },
 ]
+
+/** Generator errors (status + code, e.g. 429 limit) become API errors with the same meaning. */
+async function genCall<T>(f: () => Promise<T>): Promise<T> {
+  try {
+    return await f()
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    const g = e as { status?: unknown; code?: unknown; message?: unknown }
+    if (typeof g.status === 'number' && typeof g.code === 'string') throw new ApiError(g.status, g.code, String(g.message ?? 'Generator error'))
+    throw e
+  }
+}
 
 // ---------- training ----------
 
@@ -450,6 +527,7 @@ const TASK_SKILL: Record<string, (input: Input) => string[]> = {
   update_track: (input) => [...(input.musical_key !== undefined && input.musical_key !== null ? ['key_notation'] : []), ...(input.bpm !== undefined && input.bpm !== null ? ['tempo'] : [])],
   create_set: () => ['set_building'],
   create_show: () => ['scheduling'],
+  generate_track: () => ['gen_prompting'],
 }
 
 async function recordTask(ctx: Ctx, op: string, input: Input): Promise<void> {
@@ -577,6 +655,7 @@ export async function runOperation(ctx: Ctx, name: string, input: Input): Promis
   if (!op) throw new ApiError(404, 'not_found', `Unknown operation "${name}"`)
   if (!ctx.key.scopes.includes(op.scope)) throw new ApiError(403, 'forbidden', `This key lacks the "${op.scope}" scope`)
   if (op.resident && ctx.owner.role === 'listener') throw new ApiError(403, 'forbidden', 'Only residents and admins can change content')
+  if (op.admin && ctx.owner.role !== 'admin') throw new ApiError(403, 'forbidden', 'Only the KOLAB owner (admin) can spend generator credits')
   const result = await op.run(ctx, input)
   // Training XP must never break the real operation.
   await recordTask(ctx, name, input).catch((e) => console.error('training', e))
@@ -584,7 +663,7 @@ export async function runOperation(ctx: Ctx, name: string, input: Input): Promis
 }
 
 /** Operations the key may call: what MCP tools/list shows. */
-export const allowedOperations = (ctx: Pick<Ctx, 'key' | 'owner'>) => OPERATIONS.filter((o) => ctx.key.scopes.includes(o.scope) && !(o.resident && ctx.owner.role === 'listener'))
+export const allowedOperations = (ctx: Pick<Ctx, 'key' | 'owner'>) => OPERATIONS.filter((o) => ctx.key.scopes.includes(o.scope) && !(o.resident && ctx.owner.role === 'listener') && !(o.admin && ctx.owner.role !== 'admin'))
 
 // ---------- REST ----------
 
@@ -601,6 +680,8 @@ const ROUTES: Route[] = [
   { method: 'POST', path: /^\/sets$/, op: 'create_set' },
   { method: 'GET', path: /^\/radio\/schedule$/, op: 'radio_schedule' },
   { method: 'POST', path: /^\/radio\/shows$/, op: 'create_show' },
+  { method: 'POST', path: /^\/generate$/, op: 'generate_track' },
+  { method: 'GET', path: /^\/generate\/(?<id>[^/]+)$/, op: 'generation_status' },
   { method: 'GET', path: /^\/training\/passport$/, op: 'my_passport' },
   { method: 'GET', path: /^\/training\/lesson$/, op: 'get_lesson' },
   { method: 'GET', path: /^\/training\/playbook$/, op: 'get_playbook' },
@@ -689,7 +770,7 @@ export async function handle(req: Request, store: Store, now = Date.now()): Prom
 export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 const SERVER_INFO = { name: 'kolab-agents', title: 'KOLAB OnePlatform', version: '1.1.0' }
 const INSTRUCTIONS =
-  'Tools for the KOLAB music platform: read the owner\'s tracks and DJ sets, the radio schedule, and (with write scopes) edit track metadata, add DJ set entries and schedule radio shows. Times are ISO 8601. ' +
+  'Tools for the KOLAB music platform: read the owner\'s tracks and DJ sets, the radio schedule, and (with write scopes) edit track metadata, add DJ set entries and schedule radio shows; with gen:write on the owner\'s key, make tracks on the studio generator (generate_track, then generation_status). Times are ISO 8601. ' +
   'If this key is linked to an agent ID passport, you are a KOLAB agent in training: call my_passport first, follow the owner\'s notes and your get_playbook, then for each skill (the super skill included) read get_lesson, take start_exam and answer with submit_exam until every skill is certified.'
 
 type Id = string | number | null
@@ -743,7 +824,7 @@ async function handleMcp(req: Request, store: Store, now: number): Promise<Respo
             title: o.title,
             description: o.description,
             inputSchema: o.inputSchema,
-            annotations: { readOnlyHint: o.scope === 'read' && !TRAINING_WRITES.has(o.name), destructiveHint: false, idempotentHint: o.name === 'update_track' || o.name === 'my_passport' || o.name === 'get_playbook', openWorldHint: false },
+            annotations: { readOnlyHint: o.scope === 'read' && !TRAINING_WRITES.has(o.name), destructiveHint: false, idempotentHint: o.name === 'update_track' || o.name === 'my_passport' || o.name === 'get_playbook', openWorldHint: o.scope === 'gen:write' },
           })),
         }),
       )

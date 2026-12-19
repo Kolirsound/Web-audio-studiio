@@ -221,3 +221,71 @@ describe('MCP', () => {
     expect((await (await rpc('ping')).json()).result).toEqual({})
   })
 })
+
+describe('studio generator', () => {
+  const ADMIN_KEY = 'kolab_' + 'E'.repeat(32)
+  const RES_GEN_KEY = 'kolab_' + 'F'.repeat(32)
+  const calls: { ownerId: string; body?: unknown; id?: string }[] = []
+  const genStore: Store = {
+    ...store,
+    generator: {
+      create: async (ownerId, body) => {
+        calls.push({ ownerId, body })
+        if (body.title === 'limit') throw Object.assign(new Error('Daily limit of 120 generations reached'), { status: 429, code: 'limit' })
+        return { id: '33333333-3333-3333-3333-333333333333', title: body.title, status: 'running', error: null, duration_sec: body.duration, seed: body.seed, track_id: null, cost_usd: body.duration * 0.0003, created_at: '' }
+      },
+      refresh: async (ownerId, id) => {
+        calls.push({ ownerId, id })
+        return { id, title: 'Take', status: 'done', error: null, duration_sec: 180, seed: 7, track_id: 'tr-1', cost_usd: 0.054, created_at: '' }
+      },
+    },
+  }
+  const gcall = (method: string, path: string, key: string, body?: unknown) =>
+    handle(new Request(BASE + path, { method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }), genStore, NOW)
+
+  beforeEach(async () => {
+    calls.length = 0
+    db.owners.push({ id: 'boss', display_name: 'Owner', slug: 'owner', role: 'admin' })
+    db.keys.push(
+      { id: 'k5', owner_id: 'boss', name: 'Producer', scopes: ['read', 'gen:write'], revoked_at: null, hash: await sha256Hex(ADMIN_KEY) },
+      { id: 'k6', owner_id: 'res', name: 'Sneaky', scopes: ['read', 'gen:write'], revoked_at: null, hash: await sha256Hex(RES_GEN_KEY) },
+    )
+    db.agents.push({ id: 'ag-p', owner_id: 'boss', serial: 9, name: 'Muza', role: 'producer', key_id: 'k5', instructions: '', created_at: '2026-12-18T00:00:00Z' })
+  })
+
+  it('starts a take on the owner\'s account with defaults and trains gen_prompting', async () => {
+    const r = await gcall('POST', '/generate', ADMIN_KEY, { title: 'Перша зірка', tags: 'organic house, 118 bpm, A minor' })
+    expect(r.status).toBe(201)
+    const body = await r.json()
+    expect(body.job.status).toBe('running')
+    expect(body.next_step).toMatch(/generation_status/)
+    expect(calls[0]).toEqual({ ownerId: 'boss', body: { title: 'Перша зірка', tags: 'organic house, 118 bpm, A minor', lyrics: '[inst]', duration: 180, seed: -1 } })
+    expect(db.events.filter((e) => e.agent_id === 'ag-p' && e.kind === 'task').map((e) => e.skill)).toEqual(['gen_prompting'])
+  })
+  it('refreshes a take and validates input', async () => {
+    const done = await (await gcall('GET', '/generate/33333333-3333-3333-3333-333333333333', ADMIN_KEY)).json()
+    expect(done.job.track_id).toBe('tr-1')
+    expect((await gcall('GET', '/generate/nope', ADMIN_KEY)).status).toBe(404)
+    expect((await gcall('POST', '/generate', ADMIN_KEY, { title: 'x', tags: 'y', duration: 999 })).status).toBe(400)
+    expect((await gcall('POST', '/generate', ADMIN_KEY, { title: 'x', tags: 'y', seed: 1.5 })).status).toBe(400)
+    expect((await gcall('POST', '/generate', ADMIN_KEY, { title: 'x' })).status).toBe(400)
+  })
+  it('passes the generator\'s limit through', async () => {
+    const r = await gcall('POST', '/generate', ADMIN_KEY, { title: 'limit', tags: 'y' })
+    expect(r.status).toBe(429)
+    expect((await r.json()).error.code).toBe('limit')
+  })
+  it('is for the admin\'s keys with gen:write only', async () => {
+    expect((await gcall('POST', '/generate', RES_GEN_KEY, { title: 'x', tags: 'y' })).status).toBe(403)
+    expect((await gcall('POST', '/generate', KEY, { title: 'x', tags: 'y' })).status).toBe(403)
+    expect(calls).toHaveLength(0)
+    const tools = async (key: string) =>
+      (await (await handle(new Request(BASE + '/mcp', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }), genStore, NOW)).json()).result.tools.map((t: { name: string }) => t.name)
+    expect(await tools(ADMIN_KEY)).toEqual(expect.arrayContaining(['generate_track', 'generation_status']))
+    expect(await tools(RES_GEN_KEY)).not.toContain('generate_track')
+  })
+  it('says so when the deployment has no generator', async () => {
+    const r = await call('POST', '/generate', { key: ADMIN_KEY, body: { title: 'x', tags: 'y' } })
+    expect(r.status).toBe(503)
+  })
+})

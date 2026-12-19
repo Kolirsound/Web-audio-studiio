@@ -150,6 +150,7 @@ try {
   page.on('dialog', (d) => d.accept())
   await page.getByTestId('key-name').fill('My Claude')
   await page.getByTestId('scope-radio:write').check()
+  check((await page.getByTestId('scope-gen:write').count()) === 0, 'generator scope hidden from a resident')
   await page.getByTestId('create-key').click()
   await page.getByTestId('new-key').waitFor()
   const plain = (await page.getByTestId('new-key-value').textContent()).trim()
